@@ -1,0 +1,14 @@
+{
+  "name": "BhoomiSetu - National Land Acquisition Platform",
+  "short_name": "BhoomiSetu",
+  "description": "National Land Acquisition & Management Platform - SIH26016",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F4F1EA",
+  "theme_color": "#1B4332",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

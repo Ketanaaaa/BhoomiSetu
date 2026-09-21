@@ -1,0 +1,2939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BhoomiSetu — National Land Acquisition & Management Platform</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1B4332">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+
+<!-- Real GIS mapping: Leaflet.js + OpenStreetMap tiles (matches the architecture
+     described in the project pitch deck). Requires internet access to fetch
+     map tiles; the map container keeps a plain background as a graceful
+     fallback if tiles can't load. -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<style>
+  :root{
+    --green:#1B4332; --green-l:#2D6A4F; --green-pale:#E4EFE9;
+    --terra:#C1662B; --terra-pale:#F7E3D5;
+    --gold:#E3A72E;
+    --ink:#1E2A24; --muted:#6B7770;
+    --white:#FFFFFF; --bg:#F6F8F6;
+    --risk:#FBEAE2; --ok:#E7F2EA;
+    --line:#DCE6E0;
+    --shadow: 0 2px 10px rgba(27,67,50,0.08);
+    --radius: 10px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink);
+    display:flex; min-height:100vh;
+  }
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:#c7d4cd;border-radius:8px;}
+
+  /* ---------- Sidebar ---------- */
+  #sidebar{
+    width:246px; flex:0 0 246px; background:var(--green); color:var(--white);
+    display:flex; flex-direction:column; padding:22px 16px; position:fixed; top:0; left:0; bottom:0;
+    z-index:50;
+  }
+  .brand{ padding:4px 6px 20px; border-bottom:1px solid rgba(255,255,255,.14); margin-bottom:18px;}
+  .brand-name{ font-family:Georgia,Cambria,serif; font-size:24px; font-weight:700; letter-spacing:.2px;}
+  .brand-tag{ font-size:11.5px; color:#B7CFC1; margin-top:4px; line-height:1.4;}
+  nav.mainnav{ display:flex; flex-direction:column; gap:3px; }
+  .lang-switcher{
+    width:100%; margin-bottom:14px; padding:8px 10px; border-radius:7px; border:1px solid rgba(255,255,255,.2);
+    background:rgba(255,255,255,.07); color:#D9E9DF; font-family:inherit; font-size:12.5px; cursor:pointer;
+  }
+  .lang-switcher option{ color:#111; }
+
+  /* ---------- Public header (util-bar + main nav) shown on login/register/public-mode ---------- */
+  .util-bar{
+    height:32px; background:#0F2A1F; color:#B9D2C4; font-size:11.5px;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 24px;
+  }
+  .util-bar-gov{ letter-spacing:.2px; }
+  .lang-switcher-top{
+    background:transparent; border:1px solid rgba(255,255,255,.25); color:#EAF3EC;
+    font-size:11px; padding:3px 8px; border-radius:5px;
+  }
+  .lang-switcher-top option{ color:#111; }
+  .main-header{
+    height:60px; background:var(--white); border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; padding:0 24px;
+    position:sticky; top:0; z-index:999; box-shadow:var(--shadow);
+  }
+  .main-header-brand{
+    font-family:Georgia,Cambria,serif; font-weight:700; font-size:19px; color:var(--green);
+  }
+  .main-header-nav{ display:flex; gap:24px; }
+  .header-nav-link{
+    background:none; border:none; font:inherit; font-size:13px; font-weight:600;
+    color:var(--muted); cursor:pointer; padding:0;
+  }
+  .header-nav-link:hover{ color:var(--green-l); }
+
+  /* ---------- Login/register hero background ---------- */
+  .hero{
+    position:relative; min-height:calc(100vh - 92px); display:flex; align-items:center;
+    background:url('/images/hero-farmland.jpg') center/cover no-repeat;
+    background-attachment:fixed;
+  }
+  .hero-overlay{
+    position:absolute; inset:0;
+    background:linear-gradient(120deg,rgba(15,42,31,.92) 0%,rgba(15,42,31,.72) 45%,rgba(15,42,31,.35) 100%);
+    backdrop-filter:blur(1px);
+  }
+  .hero-content{
+    position:relative; z-index:1; width:100%; max-width:1180px; margin:0 auto;
+    display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; padding:48px 24px;
+  }
+  .hero-text h1{
+    color:#fff; font-family:Georgia,Cambria,serif; font-size:38px; line-height:1.25; margin:0 0 14px;
+  }
+  .hero-text p{ color:#CBDED2; font-size:14.5px; line-height:1.6; max-width:440px; margin:0 0 28px; }
+  .hero-card{
+    background:rgba(255,255,255,.97); border-radius:14px; padding:32px 28px;
+    box-shadow:0 20px 50px rgba(0,0,0,.35); transition:transform .15s ease;
+  }
+  .hero-card:hover{ transform:translateY(-1px); }
+  .hero-card .login-card{
+    width:100%; padding:0; border-top:0; border-radius:0; box-shadow:none; background:transparent;
+  }
+  @media (max-width:860px){
+    .hero{ background-attachment:scroll; }
+    .hero-content{ grid-template-columns:1fr; gap:28px; padding:36px 20px; }
+    .hero-text h1{ font-size:32px; }
+  }
+  @media (max-width:560px){
+    .util-bar{ padding:0 14px; }
+    .util-bar-gov{ font-size:10px; }
+    .main-header{ padding:0 16px; }
+    .main-header-nav{ gap:12px; }
+    .hero-card{ padding:26px 20px; }
+  }
+
+  .navbtn{
+    display:flex; align-items:center; gap:11px; padding:10px 12px; border-radius:8px;
+    color:#D9E9DF; background:transparent; border:none; text-align:left; font-size:14.5px;
+    cursor:pointer; font-family:inherit; transition:background .15s ease;
+  }
+  .navbtn:hover{ background:rgba(255,255,255,.08); }
+  .navbtn.active{ background:var(--green-l); color:var(--white); font-weight:600; }
+  .navbtn .ic{ width:18px; height:18px; flex:0 0 18px; }
+  .nav-cta{
+    margin-top:14px; background:var(--gold); color:#3A2B05; font-weight:700;
+    border-radius:8px; padding:11px 12px; text-align:center; cursor:pointer; font-size:14px;
+    border:none; font-family:inherit;
+  }
+  .nav-cta:hover{ filter:brightness(1.05); }
+  .sidebar-foot{ margin-top:auto; padding-top:16px; border-top:1px solid rgba(255,255,255,.14); }
+  .role-label{ font-size:10.5px; text-transform:uppercase; letter-spacing:.6px; color:#8FB09E; margin-bottom:6px;}
+  #whoami{ font-size:13px; font-weight:600; margin-bottom:8px; }
+  #loginScreen, #registerScreen{
+    min-height:100vh; width:100%; display:flex; align-items:center; justify-content:center;
+    background:var(--bg);
+  }
+  .login-card{
+    width:380px; background:var(--white); border-radius:var(--radius); box-shadow:var(--shadow);
+    padding:32px 30px; border-top:4px solid var(--green);
+  }
+  .login-brand{ margin-bottom:24px; padding-bottom:18px; border-bottom:1px solid var(--line); }
+  .login-brand .brand-name{ color:var(--green); font-family:Georgia,Cambria,serif; font-size:24px; font-weight:700; }
+  .login-brand .brand-tag{ color:var(--muted); font-size:11.5px; margin-top:4px; line-height:1.4; }
+  #loginForm label, #registerForm label{ display:block; font-size:12.5px; font-weight:600; color:var(--ink); margin:14px 0 6px; }
+  #loginForm input, #registerForm input{ width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:7px; font-family:inherit; font-size:14px; background:var(--bg); }
+  #loginForm input:focus, #registerForm input:focus{ outline:none; border-color:var(--green-l); }
+  #loginForm button, #registerForm button{ margin-top:20px; width:100%; }
+  .login-error{ color:var(--terra); font-size:12.5px; margin-top:10px; min-height:16px; }
+  .login-success{ color:var(--green-l); font-size:12.5px; margin-top:10px; min-height:16px; font-weight:600; }
+  .auth-switch{
+    background:none; border:none; padding:0; margin-top:14px; width:100%; text-align:center;
+    font-family:inherit; font-size:12.5px; color:var(--green-l); font-weight:600; cursor:pointer;
+  }
+  .auth-switch:hover{ text-decoration:underline; }
+  .google-btn{ gap:10px; font-weight:600; }
+  .auth-divider{ display:flex; align-items:center; gap:10px; color:var(--muted); font-size:11.5px; margin:2px 0; }
+  .auth-divider::before, .auth-divider::after{ content:''; flex:1; height:1px; background:var(--line); }
+  .verify-link-box{ background:var(--green-pale); border-radius:8px; padding:12px 14px; margin-top:14px; font-size:12px; word-break:break-all; }
+  .verify-link-box a{ color:var(--green-l); font-weight:600; }
+  .ps-tag{ font-size:10.5px; color:#8FB09E; margin-top:12px; line-height:1.5; }
+
+  /* ---------- Main ---------- */
+  #main{ margin-left:246px; flex:1; padding:26px 34px 60px; max-width:1400px; }
+  .topbar{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:22px; flex-wrap:wrap; gap:10px;}
+  .topbar h1{ font-size:23px; margin:0 0 4px; font-weight:700; }
+  .topbar p.sub{ margin:0; color:var(--muted); font-size:13.5px; }
+  .btn{
+    font-family:inherit; font-size:13.5px; font-weight:600; border-radius:8px; border:none;
+    padding:10px 16px; cursor:pointer; display:inline-flex; align-items:center; gap:7px;
+  }
+  .btn-primary{ background:var(--terra); color:var(--white); }
+  .btn-primary:hover{ background:#A9541F; }
+  .btn-ghost{ background:var(--white); color:var(--ink); border:1px solid var(--line); }
+  .btn-ghost:hover{ background:#EEF3EF; }
+  .btn-sm{ padding:7px 12px; font-size:12.5px; }
+
+  /* KPI cards */
+  .kpi-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:22px;}
+  .kpi-card{ background:var(--white); border-radius:var(--radius); padding:17px 18px; box-shadow:var(--shadow); }
+  .kpi-label{ font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; margin-bottom:8px;}
+  .kpi-value{ font-size:26px; font-weight:700; color:var(--green); font-family:Georgia,Cambria,serif;}
+  .kpi-delta{ font-size:11.5px; color:var(--terra); margin-top:6px; }
+
+  .panel{ background:var(--white); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px 22px; margin-bottom:20px;}
+  .panel h3{ margin:0 0 3px; font-size:15.5px; }
+  .panel p.hint{ margin:0 0 16px; font-size:12.5px; color:var(--muted); }
+
+  .grid-2{ display:grid; grid-template-columns:1.3fr 1fr; gap:20px; align-items:start;}
+
+  /* Funnel */
+  .funnel-row{ display:flex; align-items:center; gap:12px; margin-bottom:11px; }
+  .funnel-label{ width:150px; font-size:12.5px; color:var(--ink); flex:0 0 150px; }
+  .funnel-track{ flex:1; background:#EEF2EF; border-radius:6px; height:20px; overflow:hidden; position:relative;}
+  .funnel-fill{ height:100%; border-radius:6px; display:flex; align-items:center; justify-content:flex-end; padding-right:8px;}
+  .funnel-fill span{ font-size:11px; color:#fff; font-weight:700; }
+
+  /* Activity list */
+  .activity-item{ display:flex; gap:11px; padding:10px 0; border-bottom:1px solid var(--line); font-size:13px;}
+  .activity-item:last-child{ border-bottom:none; }
+  .dot{ width:8px;height:8px;border-radius:50%; margin-top:5px; flex:0 0 8px;}
+  .activity-item .t{ color:var(--muted); font-size:11.5px; margin-top:2px;}
+
+  /* Map view (custom, dependency-free) */
+  #mapWrap{ position:relative; }
+  .geomap{
+    position:relative; height:560px; border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow);
+    background:
+      linear-gradient(#EAF1EC 1px, transparent 1px) 0 0/100% 12.5%,
+      linear-gradient(90deg, #EAF1EC 1px, transparent 1px) 0 0/8.333% 100%,
+      #F4F8F5;
+    border:1px solid var(--line);
+  }
+  .geomap.small{ height:250px; }
+  .legend{ position:absolute; bottom:14px; left:14px; background:rgba(255,255,255,.96); border-radius:8px; padding:10px 13px; font-size:11.5px; box-shadow:var(--shadow); z-index:400;}
+  .legend-row{ display:flex; align-items:center; gap:7px; margin:3px 0; }
+  .legend-dot{ width:9px; height:9px; border-radius:50%;}
+  .map-detail-card{ position:absolute; top:14px; right:14px; width:280px; background:var(--white); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.18); padding:16px; z-index:401; display:none;}
+  .map-detail-card.show{ display:block; }
+  .map-detail-card .close{ position:absolute; top:8px; right:10px; cursor:pointer; color:var(--muted); font-size:16px; background:none;border:none;}
+
+  /* Risk / alerts (rule-based "at risk" flagging) */
+  .kpi-card.risk{ background:var(--risk); }
+  .kpi-card.risk .kpi-value{ color:#8A3A1E; }
+  .alert-banner{ background:var(--risk); border:1px solid #E8B9A6; border-radius:var(--radius); padding:14px 18px; margin-bottom:18px; }
+  .alert-banner-head{ font-weight:700; font-size:13.5px; color:#8A3A1E; margin-bottom:10px; }
+  .alert-banner-list{ display:flex; gap:8px; flex-wrap:wrap; }
+  .alert-chip{ background:#fff; border:1px solid #E8B9A6; border-radius:20px; padding:6px 13px; font-size:12px; cursor:pointer; color:#8A3A1E; }
+  .alert-chip:hover{ background:#FCEFE9; }
+  .alert-chip.more{ cursor:default; opacity:.75; }
+  .risk-badge{ background:var(--risk); color:#8A3A1E; margin-left:6px; }
+  .risk-note{ background:var(--risk); color:#8A3A1E; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:12.5px; line-height:1.5; }
+
+  /* Public / citizen read-only view */
+  .public-banner{ background:var(--gold); color:#4A3406; text-align:center; font-size:12.5px; font-weight:600; padding:8px 12px; }
+
+  /* Table */
+  table.proplist{ width:100%; border-collapse:collapse; font-size:13px;}
+  table.proplist th{ text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); padding:9px 10px; border-bottom:2px solid var(--line);}
+  table.proplist td{ padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:middle;}
+  table.proplist tr.rowclick{ cursor:pointer; }
+  table.proplist tr.rowclick:hover{ background:#F5F9F6; }
+  .badge{ display:inline-block; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:700; white-space:nowrap;}
+  .filters{ display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;}
+  select.filter, input.filter{
+    font-family:inherit; font-size:13px; padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--white);
+  }
+
+  /* Form */
+  .form-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .field{ display:flex; flex-direction:column; gap:6px; margin-bottom:14px;}
+  .field.full{ grid-column:1/-1; }
+  .field label{ font-size:12.5px; font-weight:600; color:var(--ink);}
+  .field .req{ color:var(--terra); }
+  .field input, .field select{
+    font-family:inherit; font-size:13.5px; padding:10px 11px; border-radius:7px; border:1px solid var(--line); background:var(--white);
+  }
+  .field input:focus, .field select:focus{ outline:2px solid var(--green-l); outline-offset:0; border-color:var(--green-l);}
+  .field .helptext{ font-size:11px; color:var(--muted); }
+  #pickMap{ height:260px; border-radius:8px; overflow:hidden; border:1px solid var(--line); }
+
+  /* Timeline (detail view) */
+  .timeline{ display:flex; justify-content:space-between; position:relative; margin:26px 0 10px; }
+  .timeline::before{ content:""; position:absolute; top:19px; left:5%; right:5%; height:3px; background:var(--line); z-index:0;}
+  .tl-step{ position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; width:16.6%; text-align:center;}
+  .tl-dot{ width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:14px; border:3px solid var(--white);}
+  .tl-label{ font-size:11.5px; margin-top:9px; font-weight:600; line-height:1.35; }
+  .tl-date{ font-size:10.5px; color:var(--muted); margin-top:2px;}
+
+  .detail-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:18px 0;}
+  .detail-stat{ background:var(--green-pale); border-radius:9px; padding:13px 14px;}
+  .detail-stat .l{ font-size:10.5px; text-transform:uppercase; color:var(--muted); letter-spacing:.5px; margin-bottom:5px;}
+  .detail-stat .v{ font-size:17px; font-weight:700; color:var(--green); font-family:Georgia,Cambria,serif;}
+
+  .toast{
+    position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--green); color:#fff; padding:13px 22px; border-radius:9px; font-size:13.5px;
+    box-shadow:0 8px 28px rgba(0,0,0,.25); z-index:999; opacity:0; pointer-events:none; transition:all .25s ease;
+    display:flex; align-items:center; gap:9px;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .empty-hint{ font-size:12.5px; color:var(--muted); background:var(--green-pale); border-radius:8px; padding:12px 14px; margin-bottom:16px; }
+
+  /* ---------- Notifications ---------- */
+  .notif-bell{
+    position:relative; background:rgba(255,255,255,.08); border:none; color:#D9E9DF;
+    width:100%; text-align:left; padding:9px 12px; border-radius:8px; font-family:inherit;
+    font-size:13.5px; cursor:pointer; display:flex; align-items:center; gap:9px; margin-bottom:14px;
+  }
+  .notif-bell:hover{ background:rgba(255,255,255,.14); }
+  .notif-bell .ic{ width:17px; height:17px; flex:0 0 17px; }
+  .notif-badge{
+    background:var(--terra); color:#fff; font-size:10.5px; font-weight:700; border-radius:999px;
+    padding:1px 6px; margin-left:auto; line-height:1.5;
+  }
+  .notif-panel{
+    position:fixed; top:70px; left:16px; width:310px; max-height:min(70vh, 520px); overflow-y:auto;
+    background:var(--white); color:var(--ink); border-radius:var(--radius); box-shadow:var(--shadow);
+    z-index:300; border:1px solid var(--line);
+  }
+  .notif-panel-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; }
+  .notif-markall{ background:none; border:none; color:var(--green-l); font-size:11.5px; font-weight:600; cursor:pointer; padding:0; }
+  .notif-markall:hover{ text-decoration:underline; }
+  .notif-item{ padding:11px 14px; border-bottom:1px solid var(--line); font-size:12.5px; line-height:1.45; cursor:pointer; }
+  .notif-item:last-child{ border-bottom:none; }
+  .notif-item.unread{ background:var(--green-pale); }
+  .notif-item .notif-time{ display:block; color:var(--muted); font-size:10.5px; margin-top:4px; }
+  .notif-empty{ padding:26px 14px; text-align:center; color:var(--muted); font-size:12.5px; }
+
+  /* ---------- Offline / sync ---------- */
+  .offline-banner{
+    position:sticky; top:0; z-index:400; background:var(--terra); color:#fff; font-size:12.5px;
+    padding:9px 18px; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center;
+  }
+  .pending-sync-badge{
+    background:rgba(255,255,255,.1); color:#F0DCC6; font-size:11.5px; font-weight:600;
+    padding:7px 10px; border-radius:7px; margin-bottom:12px; text-align:center;
+  }
+
+  /* ---------- Reports / print ---------- */
+  table.report-table{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.report-table th{ text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); padding:9px 10px; border-bottom:2px solid var(--line); }
+  table.report-table td{ padding:10px 10px; border-bottom:1px solid var(--line); }
+  @media print{
+    #sidebar, .no-print, #toast, .notif-panel, #offlineBanner{ display:none !important; }
+    #main{ margin-left:0 !important; padding:0 !important; }
+    body{ background:#fff; }
+    .panel{ box-shadow:none; border:1px solid var(--line); }
+  }
+
+  @media (max-width: 900px){
+    body{ flex-direction:column; }
+    #sidebar{ position:relative; width:100%; flex:none; height:auto; top:auto; left:auto; bottom:auto; }
+    #main{ margin-left:0; padding:20px; }
+    .kpi-grid{ grid-template-columns:repeat(2,1fr); }
+    .grid-2{ grid-template-columns:1fr; }
+    .form-grid{ grid-template-columns:1fr; }
+    .detail-grid{ grid-template-columns:repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div id="publicHeader">
+<div class="util-bar">
+  <span class="util-bar-gov" data-i18n="hero.govLine">Ministry of Rural Development &middot; Government of India</span>
+  <select id="langSwitcherTop" class="lang-switcher-top" onchange="setLang(this.value)">
+    <option value="en">English</option>
+    <option value="hi">हिन्दी</option>
+    <option value="pa">ਪੰਜਾਬੀ</option>
+  </select>
+</div>
+<header class="main-header">
+  <div class="main-header-brand">BhoomiSetu</div>
+  <nav class="main-header-nav" aria-label="Public navigation">
+    <button type="button" id="navPublicMap" class="header-nav-link" data-i18n="nav.map">National Map</button>
+    <button type="button" id="navCalculator" class="header-nav-link" data-i18n="nav.calculator">Compensation Calculator</button>
+  </nav>
+</header>
+</div>
+
+<div id="offlineBanner" class="offline-banner" style="display:none;">
+  📡 You're offline. The dashboard shows the last-synced data, and any new proposal you submit will be saved on this device and sent automatically once you're back online.
+</div>
+
+<section id="loginScreen" class="hero" style="display:none;">
+  <div class="hero-overlay"></div>
+  <div class="hero-content">
+    <div class="hero-text">
+      <h1 data-i18n="hero.headline">Track every land acquisition, stage by stage.</h1>
+      <p data-i18n="hero.subtitle">National case-tracking against the actual LARR Act, 2013 stages — from preliminary survey to possession, in real time.</p>
+    </div>
+    <div class="hero-card">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-name">BhoomiSetu</div>
+      <div class="brand-tag" data-i18n="brand.tagline">National Land Acquisition &amp; Management Platform</div>
+    </div>
+    <a href="/api/auth/google" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.95 10.69A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.16.28-1.69V4.98H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.02l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.98l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
+      <span data-i18n="login.continueWithGoogle">Continue with Google</span>
+    </a>
+    <div class="auth-divider"><span data-i18n="login.or">or</span></div>
+    <form id="loginForm">
+      <label for="loginUser" data-i18n="login.username">Username</label>
+      <input type="text" id="loginUser" autocomplete="username" required>
+      <label for="loginPass" data-i18n="login.password">Password</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required>
+      <button type="submit" class="nav-cta" data-i18n="login.signIn">Sign in</button>
+      <div id="loginError" class="login-error"></div>
+      <div id="loginSuccess" class="login-success"></div>
+      <button type="button" id="resendVerificationBtn" class="auth-switch" style="display:none;" data-i18n="login.resendVerification">Resend verification email</button>
+    </form>
+    <button type="button" id="showRegisterBtn" class="auth-switch" data-i18n="login.createAccount">Create an account</button>
+    <button type="button" id="publicViewBtn" class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:12px;" data-i18n="login.publicView">
+      View public transparency dashboard (no login required)
+    </button>
+  </div>
+    </div>
+  </div>
+</section>
+
+<section id="registerScreen" class="hero" style="display:none;">
+  <div class="hero-overlay"></div>
+  <div class="hero-content">
+    <div class="hero-text">
+      <h1 data-i18n="hero.headline">Track every land acquisition, stage by stage.</h1>
+      <p data-i18n="hero.subtitle">National case-tracking against the actual LARR Act, 2013 stages — from preliminary survey to possession, in real time.</p>
+    </div>
+    <div class="hero-card">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-name">BhoomiSetu</div>
+      <div class="brand-tag" data-i18n="login.createTitle">Create your account</div>
+    </div>
+    <a href="/api/auth/google" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.95 10.69A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.16.28-1.69V4.98H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.02l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.98l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
+      <span data-i18n="login.continueWithGoogle">Continue with Google</span>
+    </a>
+    <div class="auth-divider"><span data-i18n="login.or">or</span></div>
+    <form id="registerForm">
+      <label for="regName" data-i18n="login.fullName">Full Name</label>
+      <input type="text" id="regName" autocomplete="name" required>
+      <label for="regEmail" data-i18n="login.email">Email</label>
+      <input type="email" id="regEmail" autocomplete="email" required>
+      <label for="regPhone" data-i18n="login.phone">Phone Number</label>
+      <input type="tel" id="regPhone" autocomplete="tel" required>
+      <label for="regUser" data-i18n="login.username">Personal User ID / Username</label>
+      <input type="text" id="regUser" autocomplete="username" required>
+      <label for="regPass" data-i18n="login.password">Password</label>
+      <input type="password" id="regPass" autocomplete="new-password" required>
+      <label for="regConfirmPass" data-i18n="login.confirmPassword">Confirm Password</label>
+      <input type="password" id="regConfirmPass" autocomplete="new-password" required>
+      <button type="submit" class="nav-cta" data-i18n="login.createAccountBtn">Create Account</button>
+      <div id="registerError" class="login-error"></div>
+      <div id="registerVerifyBox" style="display:none;"></div>
+    </form>
+    <button type="button" id="showLoginBtn" class="auth-switch" data-i18n="login.backToLogin">Back to Login</button>
+  </div>
+    </div>
+  </div>
+</section>
+
+<aside id="sidebar">
+  <div class="brand">
+    <div class="brand-name">BhoomiSetu</div>
+    <div class="brand-tag" data-i18n="brand.tagline">National Land Acquisition &amp; Management Platform</div>
+  </div>
+  <select id="langSwitcher" class="lang-switcher" onchange="setLang(this.value)">
+    <option value="en">English</option>
+    <option value="hi">हिन्दी (Hindi)</option>
+    <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+  </select>
+  <nav class="mainnav" id="mainnav">
+    <button class="navbtn" data-view="dashboard">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      <span data-i18n="nav.dashboard">Dashboard</span>
+    </button>
+    <button class="navbtn" data-view="map">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4z"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+      <span data-i18n="nav.map">National Map</span>
+    </button>
+    <button class="navbtn" data-view="calculator">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="12" x2="8.01" y2="12"/><line x1="12" y1="12" x2="12.01" y2="12"/><line x1="16" y1="12" x2="16.01" y2="12"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="12" y1="16" x2="12.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
+      <span data-i18n="nav.calculator">Compensation Calculator</span>
+    </button>
+    <button class="navbtn" data-view="proposals">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+      <span data-i18n="nav.proposals">Proposals</span>
+    </button>
+    <button class="navbtn" data-view="audit">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6M9 16h6M9 8h6"/><rect x="4" y="3" width="16" height="18" rx="2"/></svg>
+      <span data-i18n="nav.audit">Audit Log</span>
+    </button>
+    <button class="navbtn" data-view="reports">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
+      <span data-i18n="nav.reports">Reports</span>
+    </button>
+    <button class="navbtn" data-view="precedents">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span data-i18n="nav.precedents">Precedent Library</span>
+    </button>
+    <button class="nav-cta" data-view="new"><span data-i18n="nav.newProposal">+ New Proposal</span></button>
+  </nav>
+  <div class="sidebar-foot">
+    <div style="position:relative;">
+      <button id="notifBellBtn" class="notif-bell" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span data-i18n="sidebar.notifications">Notifications</span>
+        <span id="notifBadge" class="notif-badge" style="display:none;">0</span>
+      </button>
+    </div>
+    <div id="pendingSyncBadge" class="pending-sync-badge" style="display:none;"></div>
+    <div class="role-label" id="roleLabel">Signed in as</div>
+    <div id="whoami"></div>
+    <button id="logoutBtn" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;">Log out</button>
+    <div class="ps-tag">Ministry of Rural Development<br>Problem Statement SIH26016 · Prototype build</div>
+  </div>
+</aside>
+
+<div id="notifPanel" class="notif-panel" style="display:none;">
+  <div class="notif-panel-head">
+    <strong>Notifications</strong>
+    <button id="notifMarkAllBtn" class="notif-markall" type="button" data-i18n="common.markAllRead">Mark all read</button>
+  </div>
+  <div id="notifList"></div>
+</div>
+
+<main id="main"></main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   DATA
+===================================================================== */
+const STAGES = [
+  {name:'Proposal Submitted', color:'#C1662B'},
+  {name:'District/State Review', color:'#D98A3D'},
+  {name:'Central Approval', color:'#E3A72E'},
+  {name:'GIS Geo-Tagging', color:'#7A9E6E'},
+  {name:'Compensation & R&R', color:'#4C8060'},
+  {name:'Possession', color:'#1B4332'},
+];
+
+// NOTE: proposal records no longer live in the frontend. They are seeded
+// and persisted server-side in the SQLite database — see SEED in server.js.
+
+const PURPOSE_ICON = {
+  'Highway':'\u{1F6E3}\uFE0F','Railway':'\u{1F686}','Irrigation':'\u{1F4A7}','Industrial Corridor':'\u{1F3ED}',
+  'Renewable Energy':'\u2600\uFE0F','Urban Development':'\u{1F3D9}\uFE0F'
+};
+
+const RISK_COLORS = { Low: '#2D6A4F', Medium: '#C1662B', High: '#C1272D' };
+// Mirrors the server's CONSENT_THRESHOLD (LARR Act Section 2(2)) so the
+// compliance panel can show progress toward the same statutory minimum
+// the advance endpoint actually enforces.
+const CONSENT_THRESHOLD = { 'PPP': 70, 'Private Company': 80 };
+
+/* =====================================================================
+   INTERNATIONALIZATION (EN / HI / PA)
+   Covers the app's UI chrome - navigation, forms, stage/purpose names,
+   dashboard and report labels, and notification templates. User-entered
+   data (proposal titles, districts, audit-log detail lines) is never
+   translated, same as any localized government portal. Add a language by
+   adding one more key to I18N; every t() call updates automatically.
+===================================================================== */
+const I18N = {
+  en: {
+    "nav.dashboard":"Dashboard",
+    "nav.map":"National Map",
+    "nav.calculator":"Compensation Calculator",
+    "nav.proposals":"Proposals",
+    "nav.audit":"Audit Log",
+    "nav.reports":"Reports",
+    "nav.newProposal":"+ New Proposal",
+    "brand.tagline":"National Land Acquisition & Management Platform",
+    "sidebar.signedInAs":"Signed in as",
+    "sidebar.viewingAs":"Viewing as",
+    "sidebar.notifications":"Notifications",
+    "sidebar.logout":"Log out",
+    "sidebar.signIn":"Sign in",
+    "sidebar.language":"Language",
+    "login.username":"Username",
+    "login.password":"Password",
+    "login.signIn":"Sign in",
+    "login.createAccount":"Create an account",
+    "login.publicView":"View public transparency dashboard (no login required)",
+    "login.fullName":"Full Name",
+    "login.confirmPassword":"Confirm Password",
+    "login.createAccountBtn":"Create Account",
+    "login.backToLogin":"Back to Login",
+    "login.createTitle":"Create your account",
+    "common.submit":"Submit",
+    "common.cancel":"Cancel",
+    "common.download":"Download",
+    "common.print":"Print / Save as PDF",
+    "common.downloadCsv":"Download CSV",
+    "common.loading":"Loading\u2026",
+    "common.markAllRead":"Mark all read",
+    "common.noNotifications":"No notifications yet.",
+    "common.apply":"Apply",
+    "common.optional":"Optional",
+    "stage.0":"Proposal Submitted",
+    "stage.1":"District/State Review",
+    "stage.2":"Central Approval",
+    "stage.3":"GIS Geo-Tagging",
+    "stage.4":"Compensation & R&R",
+    "stage.5":"Possession",
+    "purpose.Highway":"Highway",
+    "purpose.Railway":"Railway",
+    "purpose.Irrigation":"Irrigation",
+    "purpose.Industrial Corridor":"Industrial Corridor",
+    "purpose.Renewable Energy":"Renewable Energy",
+    "purpose.Urban Development":"Urban Development",
+    "risk.Low":"Low",
+    "risk.Medium":"Medium",
+    "risk.High":"High",
+    "dash.title":"National Dashboard",
+    "dash.areaNotified":"Area Notified (ha)",
+    "dash.areaAcquired":"Area Acquired (ha)",
+    "dash.compDisbursed":"Compensation Disbursed",
+    "dash.familiesResettled":"Families Resettled",
+    "dash.casesAtRisk":"Cases At Risk",
+    "dash.recentActivity":"Recent activity",
+    "dash.topRisk":"Top predicted delay risk",
+    "dash.noTopRisk":"No elevated-risk cases right now.",
+    "table.project":"Project",
+    "table.state":"State",
+    "table.purpose":"Purpose",
+    "table.area":"Area",
+    "table.stage":"Stage",
+    "table.risk":"Predicted Risk",
+    "table.submitted":"Submitted",
+    "table.allStates":"All States",
+    "table.allStages":"All Stages",
+    "np.title":"Submit New Proposal",
+    "np.projectTitle":"Project Title",
+    "np.purpose":"Purpose",
+    "np.state":"State",
+    "np.district":"District",
+    "np.area":"Area (hectares)",
+    "np.families":"Families Affected",
+    "np.comp":"Compensation (\u20b9 Crore)",
+    "np.location":"Location",
+    "np.documents":"Supporting Documents",
+    "np.submitBtn":"Submit Proposal",
+    "np.cancelBtn":"Cancel",
+    "calc.title":"Compensation Calculator",
+    "calc.area":"Land area (hectares)",
+    "calc.marketValue":"Market value of land (\u20b9 Lakh per hectare)",
+    "calc.areaType":"Area type",
+    "calc.urban":"Urban",
+    "calc.rural":"Rural",
+    "calc.assets":"Value of assets on land (\u20b9 Lakh)",
+    "calc.totalLabel":"Estimated total compensation",
+    "calc.useInProposal":"Use this figure in New Proposal \u2192",
+    "reports.title":"Executive Summary / MIS Report",
+    "reports.byStage":"By Stage",
+    "reports.byState":"By State",
+    "reports.byPurpose":"By Purpose",
+    "reports.totalProposals":"Total Proposals",
+    "reports.totalArea":"Total Area",
+    "reports.familiesAffected":"Families Affected",
+    "reports.compAssessed":"Compensation Assessed",
+    "calc.inputs":"Inputs",
+    "calc.estimatedComp":"Estimated compensation",
+    "audit.title":"Audit Log",
+    "audit.sub":"Full activity history across every case.",
+    "notif.proposal_created":"New proposal submitted: \"{title}\" ({district}, {state}).",
+    "notif.stage_advanced":"\"{title}\" moved to {stage}.",
+    "notif.document_uploaded":"{count} document(s) uploaded for \"{title}\".",
+    "notif.at_risk":"\"{title}\" has been in {stage} for {days} days \u2014 past the {threshold}-day threshold.",
+    "risk.factor.overrun":"{days} days in this stage, past the {threshold}-day threshold",
+    "risk.factor.approaching":"{days} of {threshold} expected days in this stage used",
+    "risk.factor.large_families":"Large-scale acquisition ({families} families) \u2014 broader consultation required under LARR",
+    "risk.factor.above_avg_families":"{families} families affected \u2014 above-average consultation load",
+    "risk.factor.large_area":"{area} ha \u2014 large land parcel, typically more survey/title disputes",
+    "risk.factor.purpose_slow":"{purpose} projects historically involve more clearances/consultation",
+    "risk.factor.purpose_fast":"{purpose} projects are typically linear and faster-moving",
+    "risk.factor.on_track":"On track \u2014 no elevated risk factors detected",
+    "risk.factor.complete":"Workflow complete \u2014 possession stage",
+    "audit.action.create":"Submitted proposal \"{title}\"",
+    "audit.action.advance":"Advanced \"{title}\" to {stage}",
+    "audit.action.upload":"Uploaded {count} document(s) for \"{title}\"",
+    "audit.action.upload_version":"Uploaded {count} document(s) for \"{title}\" (new version)",
+    "audit.action.register":"New account created: {username}",
+    "audit.action.reset":"Reset demo data to seed defaults",
+    "csv.id":"ID",
+    "csv.title":"Title",
+    "csv.purpose":"Purpose",
+    "csv.state":"State",
+    "csv.district":"District",
+    "csv.area":"Area (ha)",
+    "csv.families":"Families Affected",
+    "csv.comp":"Compensation (Cr)",
+    "csv.stage":"Current Stage",
+    "csv.submitted":"Submitted",
+    "csv.daysInStage":"Days in Stage",
+    "csv.atRisk":"At Risk",
+    "csv.yes":"Yes",
+    "csv.no":"No",
+    "np.acquisitionType":"Acquisition Type",
+    "np.acquisitionTypeHint":"Government acquisitions have no consent requirement. PPP and private-company acquisitions require landowner consent before advancing past District/State Review.",
+    "compliance.title":"LARR Compliance",
+    "compliance.sub":"Social Impact Assessment and consent status under the LARR Act, 2013.",
+    "compliance.acquisitionType":"Acquisition Type",
+    "compliance.siaStatus":"Social Impact Assessment",
+    "compliance.consent":"Landowner Consent",
+    "compliance.required":"required",
+    "compliance.blockedHint":"This case cannot advance past District/State Review until the consent threshold is met (Section 2(2), LARR Act).",
+    "compliance.save":"Save Compliance Details",
+    "acq.Government":"Government",
+    "acq.PPP":"Public-Private Partnership (PPP)",
+    "acq.Private Company":"Private Company",
+    "sia.Not Started":"Not Started",
+    "sia.In Progress":"In Progress",
+    "sia.Completed":"Completed",
+    "sia.Exempted":"Exempted",
+    "obj.title":"Public Objections",
+    "obj.sub":"Any affected person may file an objection to this proposal (LARR Act, Section 15). No login required.",
+    "obj.name":"Your Name",
+    "obj.contact":"Contact",
+    "obj.message":"Objection Details",
+    "obj.submit":"File Objection",
+    "obj.response":"Officer response",
+    "obj.markReviewed":"Mark Reviewed",
+    "obj.markResolved":"Mark Resolved",
+    "obj.none":"No objections filed yet.",
+    "objstatus.Pending":"Pending",
+    "objstatus.Reviewed":"Reviewed",
+    "objstatus.Resolved":"Resolved",
+    "nav.precedents":"Precedent Library",
+    "prec.title":"Precedent Library",
+    "prec.sub":"Past dispute situations and how they were resolved \u2014 searchable institutional memory, not a trained model.",
+    "prec.searchPlaceholder":"Search by keyword, tag, or situation\u2026",
+    "prec.none":"No precedents match your search.",
+    "prec.addTitle":"Add a Precedent",
+    "prec.fieldTitle":"Title",
+    "prec.fieldTags":"Tags",
+    "prec.tagsHint":"comma-separated, e.g. consent, ppp, withdrawal",
+    "prec.fieldSituation":"Situation",
+    "prec.fieldResolution":"Resolution",
+    "prec.addBtn":"Add to Library",
+    "prec.situation":"Situation",
+    "prec.resolution":"Resolution",
+    "prec.relatedTitle":"Related Precedents",
+    "prec.relatedSub":"Matched by purpose and objection keywords \u2014 rule-based, not AI-generated.",
+    "login.continueWithGoogle":"Continue with Google",
+    "login.or":"or",
+    "login.email":"Email",
+    "login.phone":"Phone Number",
+    "login.resendVerification":"Resend verification email",
+    "login.verifyEmailSent":"Account created! Check your email for a verification link, then sign in.",
+    "login.demoVerifyTitle":"Demo mode: no email server configured",
+    "login.demoVerifyHint":"Click this link to verify your account (in production this would be emailed to you):",
+    "hero.govLine":"Ministry of Rural Development \u00b7 Government of India",
+    "hero.headline":"Track every land acquisition, stage by stage.",
+    "hero.subtitle":"National case-tracking against the actual LARR Act, 2013 stages \u2014 from preliminary survey to possession, in real time.",
+  },
+  hi: {
+    "nav.dashboard":"\u0921\u0948\u0936\u092c\u094b\u0930\u094d\u0921",
+    "nav.map":"\u0930\u093e\u0937\u094d\u091f\u094d\u0930\u0940\u092f \u092e\u093e\u0928\u091a\u093f\u0924\u094d\u0930",
+    "nav.calculator":"\u092e\u0941\u0906\u0935\u091c\u093c\u093e \u0915\u0948\u0932\u0915\u0941\u0932\u0947\u091f\u0930",
+    "nav.proposals":"\u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935",
+    "nav.audit":"\u0911\u0921\u093f\u091f \u0932\u0949\u0917",
+    "nav.reports":"\u0930\u093f\u092a\u094b\u0930\u094d\u091f",
+    "nav.newProposal":"+ \u0928\u092f\u093e \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935",
+    "brand.tagline":"\u0930\u093e\u0937\u094d\u091f\u094d\u0930\u0940\u092f \u092d\u0942\u092e\u093f \u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u090f\u0935\u0902 \u092a\u094d\u0930\u092c\u0902\u0927\u0928 \u092a\u094d\u0932\u0947\u091f\u092b\u093c\u0949\u0930\u094d\u092e",
+    "sidebar.signedInAs":"\u0907\u0938 \u0930\u0942\u092a \u092e\u0947\u0902 \u0938\u093e\u0907\u0928 \u0907\u0928 \u0939\u0948\u0902",
+    "sidebar.viewingAs":"\u0907\u0938 \u0930\u0942\u092a \u092e\u0947\u0902 \u0926\u0947\u0916 \u0930\u0939\u0947 \u0939\u0948\u0902",
+    "sidebar.notifications":"\u0938\u0942\u091a\u0928\u093e\u090f\u0902",
+    "sidebar.logout":"\u0932\u0949\u0917 \u0906\u0909\u091f",
+    "sidebar.signIn":"\u0938\u093e\u0907\u0928 \u0907\u0928 \u0915\u0930\u0947\u0902",
+    "sidebar.language":"\u092d\u093e\u0937\u093e",
+    "login.username":"\u092f\u0942\u091c\u093c\u0930\u0928\u0947\u092e",
+    "login.password":"\u092a\u093e\u0938\u0935\u0930\u094d\u0921",
+    "login.signIn":"\u0938\u093e\u0907\u0928 \u0907\u0928 \u0915\u0930\u0947\u0902",
+    "login.createAccount":"\u0916\u093e\u0924\u093e \u092c\u0928\u093e\u090f\u0902",
+    "login.publicView":"\u0938\u093e\u0930\u094d\u0935\u091c\u0928\u093f\u0915 \u092a\u093e\u0930\u0926\u0930\u094d\u0936\u093f\u0924\u093e \u0921\u0948\u0936\u092c\u094b\u0930\u094d\u0921 \u0926\u0947\u0916\u0947\u0902 (\u0932\u0949\u0917\u093f\u0928 \u0906\u0935\u0936\u094d\u092f\u0915 \u0928\u0939\u0940\u0902)",
+    "login.fullName":"\u092a\u0942\u0930\u093e \u0928\u093e\u092e",
+    "login.confirmPassword":"\u092a\u093e\u0938\u0935\u0930\u094d\u0921 \u0915\u0940 \u092a\u0941\u0937\u094d\u091f\u093f \u0915\u0930\u0947\u0902",
+    "login.createAccountBtn":"\u0916\u093e\u0924\u093e \u092c\u0928\u093e\u090f\u0902",
+    "login.backToLogin":"\u0932\u0949\u0917\u093f\u0928 \u092a\u0930 \u0935\u093e\u092a\u0938 \u091c\u093e\u090f\u0902",
+    "login.createTitle":"\u0905\u092a\u0928\u093e \u0916\u093e\u0924\u093e \u092c\u0928\u093e\u090f\u0902",
+    "common.submit":"\u091c\u092e\u093e \u0915\u0930\u0947\u0902",
+    "common.cancel":"\u0930\u0926\u094d\u0926 \u0915\u0930\u0947\u0902",
+    "common.download":"\u0921\u093e\u0909\u0928\u0932\u094b\u0921",
+    "common.print":"\u092a\u094d\u0930\u093f\u0902\u091f / PDF \u0915\u0947 \u0930\u0942\u092a \u092e\u0947\u0902 \u0938\u0939\u0947\u091c\u0947\u0902",
+    "common.downloadCsv":"CSV \u0921\u093e\u0909\u0928\u0932\u094b\u0921 \u0915\u0930\u0947\u0902",
+    "common.loading":"\u0932\u094b\u0921 \u0939\u094b \u0930\u0939\u093e \u0939\u0948\u2026",
+    "common.markAllRead":"\u0938\u092d\u0940 \u0915\u094b \u092a\u0922\u093c\u093e \u0939\u0941\u0906 \u091a\u093f\u0939\u094d\u0928\u093f\u0924 \u0915\u0930\u0947\u0902",
+    "common.noNotifications":"\u0905\u092d\u0940 \u0924\u0915 \u0915\u094b\u0908 \u0938\u0942\u091a\u0928\u093e \u0928\u0939\u0940\u0902\u0964",
+    "common.apply":"\u0932\u093e\u0917\u0942 \u0915\u0930\u0947\u0902",
+    "common.optional":"\u0935\u0948\u0915\u0932\u094d\u092a\u093f\u0915",
+    "stage.0":"\u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u092a\u094d\u0930\u0938\u094d\u0924\u0941\u0924",
+    "stage.1":"\u091c\u093c\u093f\u0932\u093e/\u0930\u093e\u091c\u094d\u092f \u0938\u092e\u0940\u0915\u094d\u0937\u093e",
+    "stage.2":"\u0915\u0947\u0902\u0926\u094d\u0930\u0940\u092f \u0938\u094d\u0935\u0940\u0915\u0943\u0924\u093f",
+    "stage.3":"GIS \u092d\u0942-\u091f\u0948\u0917\u093f\u0902\u0917",
+    "stage.4":"\u092e\u0941\u0906\u0935\u091c\u093c\u093e \u0914\u0930 \u092a\u0941\u0928\u0930\u094d\u0935\u093e\u0938",
+    "stage.5":"\u0915\u092c\u094d\u091c\u093c\u093e",
+    "purpose.Highway":"\u0930\u093e\u091c\u092e\u093e\u0930\u094d\u0917",
+    "purpose.Railway":"\u0930\u0947\u0932\u0935\u0947",
+    "purpose.Irrigation":"\u0938\u093f\u0902\u091a\u093e\u0908",
+    "purpose.Industrial Corridor":"\u0914\u0926\u094d\u092f\u094b\u0917\u093f\u0915 \u0917\u0932\u093f\u092f\u093e\u0930\u093e",
+    "purpose.Renewable Energy":"\u0905\u0915\u094d\u0937\u092f \u090a\u0930\u094d\u091c\u093e",
+    "purpose.Urban Development":"\u0936\u0939\u0930\u0940 \u0935\u093f\u0915\u093e\u0938",
+    "risk.Low":"\u0915\u092e",
+    "risk.Medium":"\u092e\u0927\u094d\u092f\u092e",
+    "risk.High":"\u0909\u091a\u094d\u091a",
+    "dash.title":"\u0930\u093e\u0937\u094d\u091f\u094d\u0930\u0940\u092f \u0921\u0948\u0936\u092c\u094b\u0930\u094d\u0921",
+    "dash.areaNotified":"\u0905\u0927\u093f\u0938\u0942\u091a\u093f\u0924 \u0915\u094d\u0937\u0947\u0924\u094d\u0930 (\u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930)",
+    "dash.areaAcquired":"\u0905\u0930\u094d\u091c\u093f\u0924 \u0915\u094d\u0937\u0947\u0924\u094d\u0930 (\u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930)",
+    "dash.compDisbursed":"\u0935\u093f\u0924\u0930\u093f\u0924 \u092e\u0941\u0906\u0935\u091c\u093c\u093e",
+    "dash.familiesResettled":"\u092a\u0941\u0928\u0930\u094d\u0935\u093e\u0938\u093f\u0924 \u092a\u0930\u093f\u0935\u093e\u0930",
+    "dash.casesAtRisk":"\u091c\u094b\u0916\u093f\u092e \u092e\u0947\u0902 \u092e\u093e\u092e\u0932\u0947",
+    "dash.recentActivity":"\u0939\u093e\u0932 \u0915\u0940 \u0917\u0924\u093f\u0935\u093f\u0927\u093f",
+    "dash.topRisk":"\u0938\u0930\u094d\u0935\u093e\u0927\u093f\u0915 \u0905\u0928\u0941\u092e\u093e\u0928\u093f\u0924 \u0926\u0947\u0930\u0940 \u091c\u094b\u0916\u093f\u092e",
+    "dash.noTopRisk":"\u0905\u092d\u0940 \u0915\u094b\u0908 \u0909\u091a\u094d\u091a-\u091c\u094b\u0916\u093f\u092e \u092e\u093e\u092e\u0932\u093e \u0928\u0939\u0940\u0902 \u0939\u0948\u0964",
+    "table.project":"\u092a\u0930\u093f\u092f\u094b\u091c\u0928\u093e",
+    "table.state":"\u0930\u093e\u091c\u094d\u092f",
+    "table.purpose":"\u0909\u0926\u094d\u0926\u0947\u0936\u094d\u092f",
+    "table.area":"\u0915\u094d\u0937\u0947\u0924\u094d\u0930",
+    "table.stage":"\u091a\u0930\u0923",
+    "table.risk":"\u0905\u0928\u0941\u092e\u093e\u0928\u093f\u0924 \u091c\u094b\u0916\u093f\u092e",
+    "table.submitted":"\u092a\u094d\u0930\u0938\u094d\u0924\u0941\u0924 \u0924\u093f\u0925\u093f",
+    "table.allStates":"\u0938\u092d\u0940 \u0930\u093e\u091c\u094d\u092f",
+    "table.allStages":"\u0938\u092d\u0940 \u091a\u0930\u0923",
+    "np.title":"\u0928\u092f\u093e \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u091c\u092e\u093e \u0915\u0930\u0947\u0902",
+    "np.projectTitle":"\u092a\u0930\u093f\u092f\u094b\u091c\u0928\u093e \u0936\u0940\u0930\u094d\u0937\u0915",
+    "np.purpose":"\u0909\u0926\u094d\u0926\u0947\u0936\u094d\u092f",
+    "np.state":"\u0930\u093e\u091c\u094d\u092f",
+    "np.district":"\u091c\u093c\u093f\u0932\u093e",
+    "np.area":"\u0915\u094d\u0937\u0947\u0924\u094d\u0930 (\u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930)",
+    "np.families":"\u092a\u094d\u0930\u092d\u093e\u0935\u093f\u0924 \u092a\u0930\u093f\u0935\u093e\u0930",
+    "np.comp":"\u092e\u0941\u0906\u0935\u091c\u093c\u093e (\u20b9 \u0915\u0930\u094b\u0921\u093c)",
+    "np.location":"\u0938\u094d\u0925\u093e\u0928",
+    "np.documents":"\u0938\u0939\u093e\u092f\u0915 \u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c",
+    "np.submitBtn":"\u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u091c\u092e\u093e \u0915\u0930\u0947\u0902",
+    "np.cancelBtn":"\u0930\u0926\u094d\u0926 \u0915\u0930\u0947\u0902",
+    "calc.title":"\u092e\u0941\u0906\u0935\u091c\u093c\u093e \u0915\u0948\u0932\u0915\u0941\u0932\u0947\u091f\u0930",
+    "calc.area":"\u092d\u0942\u092e\u093f \u0915\u094d\u0937\u0947\u0924\u094d\u0930 (\u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930)",
+    "calc.marketValue":"\u092d\u0942\u092e\u093f \u0915\u093e \u092c\u093e\u091c\u093c\u093e\u0930 \u092e\u0942\u0932\u094d\u092f (\u20b9 \u0932\u093e\u0916 \u092a\u094d\u0930\u0924\u093f \u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930)",
+    "calc.areaType":"\u0915\u094d\u0937\u0947\u0924\u094d\u0930 \u0915\u093e \u092a\u094d\u0930\u0915\u093e\u0930",
+    "calc.urban":"\u0936\u0939\u0930\u0940",
+    "calc.rural":"\u0917\u094d\u0930\u093e\u092e\u0940\u0923",
+    "calc.assets":"\u092d\u0942\u092e\u093f \u092a\u0930 \u0938\u0902\u092a\u0924\u094d\u0924\u093f \u0915\u093e \u092e\u0942\u0932\u094d\u092f (\u20b9 \u0932\u093e\u0916)",
+    "calc.totalLabel":"\u0905\u0928\u0941\u092e\u093e\u0928\u093f\u0924 \u0915\u0941\u0932 \u092e\u0941\u0906\u0935\u091c\u093c\u093e",
+    "calc.useInProposal":"\u0907\u0938 \u0930\u093e\u0936\u093f \u0915\u093e \u0909\u092a\u092f\u094b\u0917 \u0928\u090f \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u092e\u0947\u0902 \u0915\u0930\u0947\u0902 \u2192",
+    "reports.title":"\u0915\u093e\u0930\u094d\u092f\u0915\u093e\u0930\u0940 \u0938\u093e\u0930\u093e\u0902\u0936 / MIS \u0930\u093f\u092a\u094b\u0930\u094d\u091f",
+    "reports.byStage":"\u091a\u0930\u0923 \u0905\u0928\u0941\u0938\u093e\u0930",
+    "reports.byState":"\u0930\u093e\u091c\u094d\u092f \u0905\u0928\u0941\u0938\u093e\u0930",
+    "reports.byPurpose":"\u0909\u0926\u094d\u0926\u0947\u0936\u094d\u092f \u0905\u0928\u0941\u0938\u093e\u0930",
+    "reports.totalProposals":"\u0915\u0941\u0932 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935",
+    "reports.totalArea":"\u0915\u0941\u0932 \u0915\u094d\u0937\u0947\u0924\u094d\u0930",
+    "reports.familiesAffected":"\u092a\u094d\u0930\u092d\u093e\u0935\u093f\u0924 \u092a\u0930\u093f\u0935\u093e\u0930",
+    "reports.compAssessed":"\u0906\u0902\u0915\u0932\u093f\u0924 \u092e\u0941\u0906\u0935\u091c\u093c\u093e",
+    "calc.inputs":"\u0907\u0928\u092a\u0941\u091f",
+    "calc.estimatedComp":"\u0905\u0928\u0941\u092e\u093e\u0928\u093f\u0924 \u092e\u0941\u0906\u0935\u091c\u093c\u093e",
+    "audit.title":"\u0911\u0921\u093f\u091f \u0932\u0949\u0917",
+    "audit.sub":"\u0939\u0930 \u092e\u093e\u092e\u0932\u0947 \u0915\u093e \u092a\u0942\u0930\u093e \u0917\u0924\u093f\u0935\u093f\u0927\u093f \u0907\u0924\u093f\u0939\u093e\u0938\u0964",
+    "notif.proposal_created":"\u0928\u092f\u093e \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u092a\u094d\u0930\u0938\u094d\u0924\u0941\u0924: \"{title}\" ({district}, {state}).",
+    "notif.stage_advanced":"\"{title}\" {stage} \u092e\u0947\u0902 \u0906\u0917\u0947 \u092c\u0922\u093c\u093e\u0964",
+    "notif.document_uploaded":"\"{title}\" \u0915\u0947 \u0932\u093f\u090f {count} \u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c \u0905\u092a\u0932\u094b\u0921 \u0915\u093f\u090f \u0917\u090f\u0964",
+    "notif.at_risk":"\"{title}\" {stage} \u092e\u0947\u0902 {days} \u0926\u093f\u0928\u094b\u0902 \u0938\u0947 \u0939\u0948 \u2014 {threshold}-\u0926\u093f\u0928 \u0915\u0940 \u0938\u0940\u092e\u093e \u0938\u0947 \u0905\u0927\u093f\u0915\u0964",
+    "risk.factor.overrun":"\u0907\u0938 \u091a\u0930\u0923 \u092e\u0947\u0902 {days} \u0926\u093f\u0928, {threshold}-\u0926\u093f\u0928 \u0915\u0940 \u0938\u0940\u092e\u093e \u0938\u0947 \u0905\u0927\u093f\u0915",
+    "risk.factor.approaching":"\u0907\u0938 \u091a\u0930\u0923 \u0915\u0947 \u0905\u092a\u0947\u0915\u094d\u0937\u093f\u0924 {threshold} \u0926\u093f\u0928\u094b\u0902 \u092e\u0947\u0902 \u0938\u0947 {days} \u0926\u093f\u0928 \u0909\u092a\u092f\u094b\u0917 \u0939\u094b \u091a\u0941\u0915\u0947",
+    "risk.factor.large_families":"\u092c\u0921\u093c\u0947 \u092a\u0948\u092e\u093e\u0928\u0947 \u0915\u093e \u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 ({families} \u092a\u0930\u093f\u0935\u093e\u0930) \u2014 LARR \u0915\u0947 \u0924\u0939\u0924 \u0935\u094d\u092f\u093e\u092a\u0915 \u092a\u0930\u093e\u092e\u0930\u094d\u0936 \u0906\u0935\u0936\u094d\u092f\u0915",
+    "risk.factor.above_avg_families":"{families} \u092a\u0930\u093f\u0935\u093e\u0930 \u092a\u094d\u0930\u092d\u093e\u0935\u093f\u0924 \u2014 \u0914\u0938\u0924 \u0938\u0947 \u0905\u0927\u093f\u0915 \u092a\u0930\u093e\u092e\u0930\u094d\u0936 \u092d\u093e\u0930",
+    "risk.factor.large_area":"{area} \u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930 \u2014 \u092c\u0921\u093c\u093e \u092d\u0942\u0916\u0902\u0921, \u0906\u092e\u0924\u094c\u0930 \u092a\u0930 \u0905\u0927\u093f\u0915 \u0938\u0930\u094d\u0935\u0947\u0915\u094d\u0937\u0923/\u0938\u094d\u0935\u093e\u092e\u093f\u0924\u094d\u0935 \u0935\u093f\u0935\u093e\u0926",
+    "risk.factor.purpose_slow":"{purpose} \u092a\u0930\u093f\u092f\u094b\u091c\u0928\u093e\u0913\u0902 \u092e\u0947\u0902 \u0910\u0924\u093f\u0939\u093e\u0938\u093f\u0915 \u0930\u0942\u092a \u0938\u0947 \u0905\u0927\u093f\u0915 \u092e\u0902\u091c\u093c\u0942\u0930\u093f\u092f\u093e\u0902/\u092a\u0930\u093e\u092e\u0930\u094d\u0936 \u0936\u093e\u092e\u093f\u0932 \u0939\u094b\u0924\u0947 \u0939\u0948\u0902",
+    "risk.factor.purpose_fast":"{purpose} \u092a\u0930\u093f\u092f\u094b\u091c\u0928\u093e\u090f\u0902 \u0906\u092e\u0924\u094c\u0930 \u092a\u0930 \u0930\u0948\u0916\u093f\u0915 \u0914\u0930 \u0924\u0947\u091c\u093c\u0940 \u0938\u0947 \u0906\u0917\u0947 \u092c\u0922\u093c\u0928\u0947 \u0935\u093e\u0932\u0940 \u0939\u094b\u0924\u0940 \u0939\u0948\u0902",
+    "risk.factor.on_track":"\u0938\u0939\u0940 \u0930\u093e\u0938\u094d\u0924\u0947 \u092a\u0930 \u2014 \u0915\u094b\u0908 \u092c\u0922\u093c\u093e \u0939\u0941\u0906 \u091c\u094b\u0916\u093f\u092e \u0915\u093e\u0930\u0915 \u0928\u0939\u0940\u0902 \u092e\u093f\u0932\u093e",
+    "risk.factor.complete":"\u0915\u093e\u0930\u094d\u092f\u092a\u094d\u0930\u0935\u093e\u0939 \u092a\u0942\u0930\u094d\u0923 \u2014 \u0915\u092c\u094d\u091c\u093c\u093e \u091a\u0930\u0923",
+    "audit.action.create":"\u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u092a\u094d\u0930\u0938\u094d\u0924\u0941\u0924 \u0915\u093f\u092f\u093e \"{title}\"",
+    "audit.action.advance":"\"{title}\" \u0915\u094b {stage} \u0924\u0915 \u0906\u0917\u0947 \u092c\u0922\u093c\u093e\u092f\u093e",
+    "audit.action.upload":"\"{title}\" \u0915\u0947 \u0932\u093f\u090f {count} \u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c \u0905\u092a\u0932\u094b\u0921 \u0915\u093f\u090f",
+    "audit.action.upload_version":"\"{title}\" \u0915\u0947 \u0932\u093f\u090f {count} \u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c \u0905\u092a\u0932\u094b\u0921 \u0915\u093f\u090f (\u0928\u092f\u093e \u0938\u0902\u0938\u094d\u0915\u0930\u0923)",
+    "audit.action.register":"\u0928\u092f\u093e \u0916\u093e\u0924\u093e \u092c\u0928\u093e\u092f\u093e \u0917\u092f\u093e: {username}",
+    "audit.action.reset":"\u0921\u0947\u092e\u094b \u0921\u0947\u091f\u093e \u0915\u094b \u092e\u0942\u0932 \u0938\u094d\u0925\u093f\u0924\u093f \u092e\u0947\u0902 \u0930\u0940\u0938\u0947\u091f \u0915\u093f\u092f\u093e",
+    "csv.id":"\u0906\u0908\u0921\u0940",
+    "csv.title":"\u0936\u0940\u0930\u094d\u0937\u0915",
+    "csv.purpose":"\u0909\u0926\u094d\u0926\u0947\u0936\u094d\u092f",
+    "csv.state":"\u0930\u093e\u091c\u094d\u092f",
+    "csv.district":"\u091c\u093c\u093f\u0932\u093e",
+    "csv.area":"\u0915\u094d\u0937\u0947\u0924\u094d\u0930 (\u0939\u0947\u0915\u094d\u091f\u0947\u092f\u0930)",
+    "csv.families":"\u092a\u094d\u0930\u092d\u093e\u0935\u093f\u0924 \u092a\u0930\u093f\u0935\u093e\u0930",
+    "csv.comp":"\u092e\u0941\u0906\u0935\u091c\u093c\u093e (\u0915\u0930\u094b\u0921\u093c)",
+    "csv.stage":"\u0935\u0930\u094d\u0924\u092e\u093e\u0928 \u091a\u0930\u0923",
+    "csv.submitted":"\u092a\u094d\u0930\u0938\u094d\u0924\u0941\u0924 \u0924\u093f\u0925\u093f",
+    "csv.daysInStage":"\u091a\u0930\u0923 \u092e\u0947\u0902 \u0926\u093f\u0928",
+    "csv.atRisk":"\u091c\u094b\u0916\u093f\u092e \u092e\u0947\u0902",
+    "csv.yes":"\u0939\u093e\u0902",
+    "csv.no":"\u0928\u0939\u0940\u0902",
+    "np.acquisitionType":"\u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u0915\u093e \u092a\u094d\u0930\u0915\u093e\u0930",
+    "np.acquisitionTypeHint":"\u0938\u0930\u0915\u093e\u0930\u0940 \u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u092e\u0947\u0902 \u0938\u0939\u092e\u0924\u093f \u0915\u0940 \u0906\u0935\u0936\u094d\u092f\u0915\u0924\u093e \u0928\u0939\u0940\u0902 \u0939\u094b\u0924\u0940\u0964 PPP \u0914\u0930 \u0928\u093f\u091c\u0940 \u0915\u0902\u092a\u0928\u0940 \u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u092e\u0947\u0902 \u091c\u093c\u093f\u0932\u093e/\u0930\u093e\u091c\u094d\u092f \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0938\u0947 \u0906\u0917\u0947 \u092c\u0922\u093c\u0928\u0947 \u0938\u0947 \u092a\u0939\u0932\u0947 \u092d\u0942\u092e\u093f \u092e\u093e\u0932\u093f\u0915\u094b\u0902 \u0915\u0940 \u0938\u0939\u092e\u0924\u093f \u0906\u0935\u0936\u094d\u092f\u0915 \u0939\u0948\u0964",
+    "compliance.title":"LARR \u0905\u0928\u0941\u092a\u093e\u0932\u0928",
+    "compliance.sub":"LARR \u0905\u0927\u093f\u0928\u093f\u092f\u092e, 2013 \u0915\u0947 \u0924\u0939\u0924 \u0938\u093e\u092e\u093e\u091c\u093f\u0915 \u092a\u094d\u0930\u092d\u093e\u0935 \u0906\u0915\u0932\u0928 \u0914\u0930 \u0938\u0939\u092e\u0924\u093f \u0915\u0940 \u0938\u094d\u0925\u093f\u0924\u093f\u0964",
+    "compliance.acquisitionType":"\u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u0915\u093e \u092a\u094d\u0930\u0915\u093e\u0930",
+    "compliance.siaStatus":"\u0938\u093e\u092e\u093e\u091c\u093f\u0915 \u092a\u094d\u0930\u092d\u093e\u0935 \u0906\u0915\u0932\u0928",
+    "compliance.consent":"\u092d\u0942\u092e\u093f \u092e\u093e\u0932\u093f\u0915 \u0938\u0939\u092e\u0924\u093f",
+    "compliance.required":"\u0906\u0935\u0936\u094d\u092f\u0915",
+    "compliance.blockedHint":"\u0938\u0939\u092e\u0924\u093f \u0938\u0940\u092e\u093e \u092a\u0942\u0930\u0940 \u0939\u094b\u0928\u0947 \u0924\u0915 \u092f\u0939 \u092e\u093e\u092e\u0932\u093e \u091c\u093c\u093f\u0932\u093e/\u0930\u093e\u091c\u094d\u092f \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0938\u0947 \u0906\u0917\u0947 \u0928\u0939\u0940\u0902 \u092c\u0922\u093c \u0938\u0915\u0924\u093e (\u0927\u093e\u0930\u093e 2(2), LARR \u0905\u0927\u093f\u0928\u093f\u092f\u092e)\u0964",
+    "compliance.save":"\u0905\u0928\u0941\u092a\u093e\u0932\u0928 \u0935\u093f\u0935\u0930\u0923 \u0938\u0939\u0947\u091c\u0947\u0902",
+    "acq.Government":"\u0938\u0930\u0915\u093e\u0930\u0940",
+    "acq.PPP":"\u0938\u093e\u0930\u094d\u0935\u091c\u0928\u093f\u0915-\u0928\u093f\u091c\u0940 \u092d\u093e\u0917\u0940\u0926\u093e\u0930\u0940 (PPP)",
+    "acq.Private Company":"\u0928\u093f\u091c\u0940 \u0915\u0902\u092a\u0928\u0940",
+    "sia.Not Started":"\u0936\u0941\u0930\u0942 \u0928\u0939\u0940\u0902 \u0939\u0941\u0906",
+    "sia.In Progress":"\u092a\u094d\u0930\u0917\u0924\u093f \u092e\u0947\u0902",
+    "sia.Completed":"\u092a\u0942\u0930\u094d\u0923",
+    "sia.Exempted":"\u091b\u0942\u091f \u092a\u094d\u0930\u093e\u092a\u094d\u0924",
+    "obj.title":"\u0938\u093e\u0930\u094d\u0935\u091c\u0928\u093f\u0915 \u0906\u092a\u0924\u094d\u0924\u093f\u092f\u093e\u0902",
+    "obj.sub":"\u0915\u094b\u0908 \u092d\u0940 \u092a\u094d\u0930\u092d\u093e\u0935\u093f\u0924 \u0935\u094d\u092f\u0915\u094d\u0924\u093f \u0907\u0938 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u092a\u0930 \u0906\u092a\u0924\u094d\u0924\u093f \u0926\u0930\u094d\u091c \u0915\u0930 \u0938\u0915\u0924\u093e \u0939\u0948 (LARR \u0905\u0927\u093f\u0928\u093f\u092f\u092e, \u0927\u093e\u0930\u093e 15)\u0964 \u0932\u0949\u0917\u093f\u0928 \u0906\u0935\u0936\u094d\u092f\u0915 \u0928\u0939\u0940\u0902\u0964",
+    "obj.name":"\u0906\u092a\u0915\u093e \u0928\u093e\u092e",
+    "obj.contact":"\u0938\u0902\u092a\u0930\u094d\u0915",
+    "obj.message":"\u0906\u092a\u0924\u094d\u0924\u093f \u0915\u093e \u0935\u093f\u0935\u0930\u0923",
+    "obj.submit":"\u0906\u092a\u0924\u094d\u0924\u093f \u0926\u0930\u094d\u091c \u0915\u0930\u0947\u0902",
+    "obj.response":"\u0905\u0927\u093f\u0915\u093e\u0930\u0940 \u0915\u0940 \u092a\u094d\u0930\u0924\u093f\u0915\u094d\u0930\u093f\u092f\u093e",
+    "obj.markReviewed":"\u0938\u092e\u0940\u0915\u094d\u0937\u093f\u0924 \u091a\u093f\u0939\u094d\u0928\u093f\u0924 \u0915\u0930\u0947\u0902",
+    "obj.markResolved":"\u0939\u0932 \u0915\u093f\u092f\u093e \u0917\u092f\u093e \u091a\u093f\u0939\u094d\u0928\u093f\u0924 \u0915\u0930\u0947\u0902",
+    "obj.none":"\u0905\u092d\u0940 \u0924\u0915 \u0915\u094b\u0908 \u0906\u092a\u0924\u094d\u0924\u093f \u0926\u0930\u094d\u091c \u0928\u0939\u0940\u0902 \u0939\u0941\u0908\u0964",
+    "objstatus.Pending":"\u0932\u0902\u092c\u093f\u0924",
+    "objstatus.Reviewed":"\u0938\u092e\u0940\u0915\u094d\u0937\u093f\u0924",
+    "objstatus.Resolved":"\u0939\u0932 \u0915\u093f\u092f\u093e \u0917\u092f\u093e",
+    "nav.precedents":"\u092a\u0942\u0930\u094d\u0935-\u0928\u093f\u0930\u094d\u0923\u092f \u0932\u093e\u0907\u092c\u094d\u0930\u0947\u0930\u0940",
+    "prec.title":"\u092a\u0942\u0930\u094d\u0935-\u0928\u093f\u0930\u094d\u0923\u092f \u0932\u093e\u0907\u092c\u094d\u0930\u0947\u0930\u0940",
+    "prec.sub":"\u092a\u093f\u091b\u0932\u0947 \u0935\u093f\u0935\u093e\u0926\u094b\u0902 \u0915\u0940 \u0938\u094d\u0925\u093f\u0924\u093f \u0914\u0930 \u0909\u0928\u0915\u093e \u0938\u092e\u093e\u0927\u093e\u0928 \u0915\u0948\u0938\u0947 \u0939\u0941\u0906 \u2014 \u0916\u094b\u091c\u0928\u0947 \u092f\u094b\u0917\u094d\u092f \u0938\u0902\u0938\u094d\u0925\u093e\u0917\u0924 \u091c\u093e\u0928\u0915\u093e\u0930\u0940, \u0915\u094b\u0908 \u092a\u094d\u0930\u0936\u093f\u0915\u094d\u0937\u093f\u0924 \u092e\u0949\u0921\u0932 \u0928\u0939\u0940\u0902\u0964",
+    "prec.searchPlaceholder":"\u0915\u0940\u0935\u0930\u094d\u0921, \u091f\u0948\u0917 \u092f\u093e \u0938\u094d\u0925\u093f\u0924\u093f \u0938\u0947 \u0916\u094b\u091c\u0947\u0902\u2026",
+    "prec.none":"\u0906\u092a\u0915\u0940 \u0916\u094b\u091c \u0938\u0947 \u0915\u094b\u0908 \u092a\u0942\u0930\u094d\u0935-\u0928\u093f\u0930\u094d\u0923\u092f \u092e\u0947\u0932 \u0928\u0939\u0940\u0902 \u0916\u093e\u0924\u093e\u0964",
+    "prec.addTitle":"\u090f\u0915 \u092a\u0942\u0930\u094d\u0935-\u0928\u093f\u0930\u094d\u0923\u092f \u091c\u094b\u0921\u093c\u0947\u0902",
+    "prec.fieldTitle":"\u0936\u0940\u0930\u094d\u0937\u0915",
+    "prec.fieldTags":"\u091f\u0948\u0917",
+    "prec.tagsHint":"\u0905\u0932\u094d\u092a\u0935\u093f\u0930\u093e\u092e \u0938\u0947 \u0905\u0932\u0917 \u0915\u0930\u0947\u0902, \u091c\u0948\u0938\u0947 \u0938\u0939\u092e\u0924\u093f, PPP, \u0935\u093e\u092a\u0938\u0940",
+    "prec.fieldSituation":"\u0938\u094d\u0925\u093f\u0924\u093f",
+    "prec.fieldResolution":"\u0938\u092e\u093e\u0927\u093e\u0928",
+    "prec.addBtn":"\u0932\u093e\u0907\u092c\u094d\u0930\u0947\u0930\u0940 \u092e\u0947\u0902 \u091c\u094b\u0921\u093c\u0947\u0902",
+    "prec.situation":"\u0938\u094d\u0925\u093f\u0924\u093f",
+    "prec.resolution":"\u0938\u092e\u093e\u0927\u093e\u0928",
+    "prec.relatedTitle":"\u0938\u0902\u092c\u0902\u0927\u093f\u0924 \u092a\u0942\u0930\u094d\u0935-\u0928\u093f\u0930\u094d\u0923\u092f",
+    "prec.relatedSub":"\u0909\u0926\u094d\u0926\u0947\u0936\u094d\u092f \u0914\u0930 \u0906\u092a\u0924\u094d\u0924\u093f \u0915\u0947 \u0915\u0940\u0935\u0930\u094d\u0921 \u0938\u0947 \u092e\u0947\u0932 \u2014 \u0928\u093f\u092f\u092e-\u0906\u0927\u093e\u0930\u093f\u0924, AI-\u091c\u0928\u093f\u0924 \u0928\u0939\u0940\u0902\u0964",
+    "login.continueWithGoogle":"Google \u0938\u0947 \u091c\u093e\u0930\u0940 \u0930\u0916\u0947\u0902",
+    "login.or":"\u092f\u093e",
+    "login.email":"\u0908\u092e\u0947\u0932",
+    "login.phone":"\u092b\u093c\u094b\u0928 \u0928\u0902\u092c\u0930",
+    "login.resendVerification":"\u0938\u0924\u094d\u092f\u093e\u092a\u0928 \u0908\u092e\u0947\u0932 \u092b\u093f\u0930 \u0938\u0947 \u092d\u0947\u091c\u0947\u0902",
+    "login.verifyEmailSent":"\u0916\u093e\u0924\u093e \u092c\u0928 \u0917\u092f\u093e! \u0938\u0924\u094d\u092f\u093e\u092a\u0928 \u0932\u093f\u0902\u0915 \u0915\u0947 \u0932\u093f\u090f \u0905\u092a\u0928\u093e \u0908\u092e\u0947\u0932 \u0926\u0947\u0916\u0947\u0902, \u092b\u093f\u0930 \u0938\u093e\u0907\u0928 \u0907\u0928 \u0915\u0930\u0947\u0902\u0964",
+    "login.demoVerifyTitle":"\u0921\u0947\u092e\u094b \u092e\u094b\u0921: \u0915\u094b\u0908 \u0908\u092e\u0947\u0932 \u0938\u0930\u094d\u0935\u0930 \u0915\u0949\u0928\u094d\u092b\u093c\u093f\u0917\u0930 \u0928\u0939\u0940\u0902 \u0939\u0948",
+    "login.demoVerifyHint":"\u0905\u092a\u0928\u093e \u0916\u093e\u0924\u093e \u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u092f\u0939 \u0932\u093f\u0902\u0915 \u0915\u094d\u0932\u093f\u0915 \u0915\u0930\u0947\u0902 (\u092a\u094d\u0930\u094b\u0921\u0915\u094d\u0936\u0928 \u092e\u0947\u0902 \u092f\u0939 \u0906\u092a\u0915\u094b \u0908\u092e\u0947\u0932 \u0915\u093f\u092f\u093e \u091c\u093e\u0924\u093e):",
+    "hero.govLine":"\u0917\u094d\u0930\u093e\u092e\u0940\u0923 \u0935\u093f\u0915\u093e\u0938 \u092e\u0902\u0924\u094d\u0930\u093e\u0932\u092f \u00b7 \u092d\u093e\u0930\u0924 \u0938\u0930\u0915\u093e\u0930",
+    "hero.headline":"\u0939\u0930 \u092d\u0942\u092e\u093f \u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u0915\u094b, \u091a\u0930\u0923 \u0926\u0930 \u091a\u0930\u0923 \u091f\u094d\u0930\u0948\u0915 \u0915\u0930\u0947\u0902\u0964",
+    "hero.subtitle":"LARR \u0905\u0927\u093f\u0928\u093f\u092f\u092e, 2013 \u0915\u0947 \u0935\u093e\u0938\u094d\u0924\u0935\u093f\u0915 \u091a\u0930\u0923\u094b\u0902 \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930 \u0930\u093e\u0937\u094d\u091f\u094d\u0930\u0940\u092f \u0915\u0947\u0938-\u091f\u094d\u0930\u0948\u0915\u093f\u0902\u0917 \u2014 \u092a\u094d\u0930\u093e\u0930\u0902\u092d\u093f\u0915 \u0938\u0930\u094d\u0935\u0947\u0915\u094d\u0937\u0923 \u0938\u0947 \u0915\u092c\u094d\u091c\u093c\u0947 \u0924\u0915, \u0935\u093e\u0938\u094d\u0924\u0935\u093f\u0915 \u0938\u092e\u092f \u092e\u0947\u0902\u0964",
+  },
+  pa: {
+    "nav.dashboard":"\u0a21\u0a48\u0a38\u0a3c\u0a2c\u0a4b\u0a30\u0a21",
+    "nav.map":"\u0a30\u0a3e\u0a38\u0a3c\u0a1f\u0a30\u0a40 \u0a28\u0a15\u0a38\u0a3c\u0a3e",
+    "nav.calculator":"\u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e \u0a15\u0a48\u0a32\u0a15\u0a41\u0a32\u0a47\u0a1f\u0a30",
+    "nav.proposals":"\u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35",
+    "nav.audit":"\u0a06\u0a21\u0a3f\u0a1f \u0a32\u0a4c\u0a17",
+    "nav.reports":"\u0a30\u0a3f\u0a2a\u0a4b\u0a30\u0a1f",
+    "nav.newProposal":"+ \u0a28\u0a35\u0a3e\u0a02 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35",
+    "brand.tagline":"\u0a30\u0a3e\u0a38\u0a3c\u0a1f\u0a30\u0a40 \u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a05\u0a24\u0a47 \u0a2a\u0a4d\u0a30\u0a2c\u0a70\u0a27\u0a28 \u0a2a\u0a32\u0a47\u0a1f\u0a2b\u0a3e\u0a30\u0a2e",
+    "sidebar.signedInAs":"\u0a07\u0a38 \u0a30\u0a42\u0a2a \u0a35\u0a3f\u0a71\u0a1a \u0a38\u0a3e\u0a08\u0a28 \u0a07\u0a28 \u0a39\u0a4b",
+    "sidebar.viewingAs":"\u0a07\u0a38 \u0a30\u0a42\u0a2a \u0a35\u0a3f\u0a71\u0a1a \u0a26\u0a47\u0a16 \u0a30\u0a39\u0a47 \u0a39\u0a4b",
+    "sidebar.notifications":"\u0a38\u0a42\u0a1a\u0a28\u0a3e\u0a35\u0a3e\u0a02",
+    "sidebar.logout":"\u0a32\u0a4c\u0a17 \u0a06\u0a09\u0a1f",
+    "sidebar.signIn":"\u0a38\u0a3e\u0a08\u0a28 \u0a07\u0a28 \u0a15\u0a30\u0a4b",
+    "sidebar.language":"\u0a2d\u0a3e\u0a38\u0a3c\u0a3e",
+    "login.username":"\u0a2f\u0a42\u0a1c\u0a3c\u0a30\u0a28\u0a47\u0a2e",
+    "login.password":"\u0a2a\u0a3e\u0a38\u0a35\u0a30\u0a21",
+    "login.signIn":"\u0a38\u0a3e\u0a08\u0a28 \u0a07\u0a28",
+    "login.createAccount":"\u0a16\u0a3e\u0a24\u0a3e \u0a2c\u0a23\u0a3e\u0a13",
+    "login.publicView":"\u0a1c\u0a28\u0a24\u0a15 \u0a2a\u0a3e\u0a30\u0a26\u0a30\u0a38\u0a3c\u0a24\u0a3e \u0a21\u0a48\u0a38\u0a3c\u0a2c\u0a4b\u0a30\u0a21 \u0a26\u0a47\u0a16\u0a4b (\u0a32\u0a4c\u0a17\u0a07\u0a28 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a3e \u0a28\u0a39\u0a40\u0a02)",
+    "login.fullName":"\u0a2a\u0a42\u0a30\u0a3e \u0a28\u0a3e\u0a2e",
+    "login.confirmPassword":"\u0a2a\u0a3e\u0a38\u0a35\u0a30\u0a21 \u0a26\u0a40 \u0a2a\u0a41\u0a38\u0a3c\u0a1f\u0a40 \u0a15\u0a30\u0a4b",
+    "login.createAccountBtn":"\u0a16\u0a3e\u0a24\u0a3e \u0a2c\u0a23\u0a3e\u0a13",
+    "login.backToLogin":"\u0a32\u0a4c\u0a17\u0a07\u0a28 '\u0a24\u0a47 \u0a35\u0a3e\u0a2a\u0a38 \u0a1c\u0a3e\u0a13",
+    "login.createTitle":"\u0a06\u0a2a\u0a23\u0a3e \u0a16\u0a3e\u0a24\u0a3e \u0a2c\u0a23\u0a3e\u0a13",
+    "common.submit":"\u0a1c\u0a2e\u0a4d\u0a39\u0a3e\u0a02 \u0a15\u0a30\u0a4b",
+    "common.cancel":"\u0a30\u0a71\u0a26 \u0a15\u0a30\u0a4b",
+    "common.download":"\u0a21\u0a3e\u0a0a\u0a28\u0a32\u0a4b\u0a21",
+    "common.print":"\u0a2a\u0a4d\u0a30\u0a3f\u0a70\u0a1f / PDF \u0a35\u0a1c\u0a4b\u0a02 \u0a38\u0a70\u0a2d\u0a3e\u0a32\u0a4b",
+    "common.downloadCsv":"CSV \u0a21\u0a3e\u0a0a\u0a28\u0a32\u0a4b\u0a21 \u0a15\u0a30\u0a4b",
+    "common.loading":"\u0a32\u0a4b\u0a21 \u0a39\u0a4b \u0a30\u0a3f\u0a39\u0a3e \u0a39\u0a48\u2026",
+    "common.markAllRead":"\u0a38\u0a2d \u0a2a\u0a5c\u0a4d\u0a39\u0a3f\u0a06 \u0a39\u0a4b\u0a07\u0a06 \u0a28\u0a3f\u0a38\u0a3c\u0a3e\u0a28\u0a2c\u0a71\u0a27 \u0a15\u0a30\u0a4b",
+    "common.noNotifications":"\u0a05\u0a1c\u0a47 \u0a24\u0a71\u0a15 \u0a15\u0a4b\u0a08 \u0a38\u0a42\u0a1a\u0a28\u0a3e \u0a28\u0a39\u0a40\u0a02\u0964",
+    "common.apply":"\u0a32\u0a3e\u0a17\u0a42 \u0a15\u0a30\u0a4b",
+    "common.optional":"\u0a35\u0a3f\u0a15\u0a32\u0a2a\u0a3f\u0a15",
+    "stage.0":"\u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a40\u0a24\u0a3e",
+    "stage.1":"\u0a1c\u0a3c\u0a3f\u0a32\u0a4d\u0a39\u0a3e/\u0a30\u0a3e\u0a1c \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06",
+    "stage.2":"\u0a15\u0a47\u0a02\u0a26\u0a30\u0a40 \u0a2e\u0a28\u0a1c\u0a3c\u0a42\u0a30\u0a40",
+    "stage.3":"GIS \u0a2d\u0a42-\u0a1f\u0a48\u0a17\u0a3f\u0a70\u0a17",
+    "stage.4":"\u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e \u0a05\u0a24\u0a47 \u0a2e\u0a41\u0a5c-\u0a35\u0a38\u0a47\u0a2c\u0a3e",
+    "stage.5":"\u0a15\u0a2c\u0a1c\u0a3c\u0a3e",
+    "purpose.Highway":"\u0a39\u0a3e\u0a08\u0a35\u0a47",
+    "purpose.Railway":"\u0a30\u0a47\u0a32\u0a35\u0a47",
+    "purpose.Irrigation":"\u0a38\u0a3f\u0a70\u0a1a\u0a3e\u0a08",
+    "purpose.Industrial Corridor":"\u0a09\u0a26\u0a2f\u0a4b\u0a17\u0a3f\u0a15 \u0a17\u0a32\u0a3f\u0a06\u0a30\u0a3e",
+    "purpose.Renewable Energy":"\u0a28\u0a35\u0a3f\u0a06\u0a09\u0a23\u0a2f\u0a4b\u0a17 \u0a0a\u0a30\u0a1c\u0a3e",
+    "purpose.Urban Development":"\u0a38\u0a3c\u0a39\u0a3f\u0a30\u0a40 \u0a35\u0a3f\u0a15\u0a3e\u0a38",
+    "risk.Low":"\u0a18\u0a71\u0a1f",
+    "risk.Medium":"\u0a26\u0a30\u0a2e\u0a3f\u0a06\u0a28\u0a3e",
+    "risk.High":"\u0a09\u0a71\u0a1a\u0a3e",
+    "dash.title":"\u0a30\u0a3e\u0a38\u0a3c\u0a1f\u0a30\u0a40 \u0a21\u0a48\u0a38\u0a3c\u0a2c\u0a4b\u0a30\u0a21",
+    "dash.areaNotified":"\u0a38\u0a42\u0a1a\u0a3f\u0a24 \u0a30\u0a15\u0a2c\u0a3e (\u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30)",
+    "dash.areaAcquired":"\u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24 \u0a15\u0a40\u0a24\u0a3e \u0a30\u0a15\u0a2c\u0a3e (\u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30)",
+    "dash.compDisbursed":"\u0a35\u0a70\u0a21\u0a3f\u0a06 \u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e",
+    "dash.familiesResettled":"\u0a2e\u0a41\u0a5c-\u0a35\u0a38\u0a3e\u0a0f \u0a2a\u0a30\u0a3f\u0a35\u0a3e\u0a30",
+    "dash.casesAtRisk":"\u0a1c\u0a4b\u0a16\u0a2e \u0a35\u0a3f\u0a71\u0a1a \u0a15\u0a47\u0a38",
+    "dash.recentActivity":"\u0a24\u0a3e\u0a1c\u0a3c\u0a3e \u0a17\u0a24\u0a40\u0a35\u0a3f\u0a27\u0a40",
+    "dash.topRisk":"\u0a38\u0a3f\u0a16\u0a30\u0a32\u0a3e \u0a05\u0a70\u0a26\u0a3e\u0a1c\u0a3c\u0a28 \u0a26\u0a47\u0a30\u0a40 \u0a1c\u0a4b\u0a16\u0a2e",
+    "dash.noTopRisk":"\u0a05\u0a1c\u0a47 \u0a15\u0a4b\u0a08 \u0a09\u0a71\u0a1a-\u0a1c\u0a4b\u0a16\u0a2e \u0a15\u0a47\u0a38 \u0a28\u0a39\u0a40\u0a02\u0964",
+    "table.project":"\u0a2a\u0a4d\u0a30\u0a4b\u0a1c\u0a48\u0a15\u0a1f",
+    "table.state":"\u0a30\u0a3e\u0a1c",
+    "table.purpose":"\u0a2e\u0a15\u0a38\u0a26",
+    "table.area":"\u0a30\u0a15\u0a2c\u0a3e",
+    "table.stage":"\u0a2a\u0a5c\u0a3e\u0a05",
+    "table.risk":"\u0a05\u0a70\u0a26\u0a3e\u0a1c\u0a3c\u0a28 \u0a1c\u0a4b\u0a16\u0a2e",
+    "table.submitted":"\u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a40\u0a24\u0a3e",
+    "table.allStates":"\u0a38\u0a2d \u0a30\u0a3e\u0a1c",
+    "table.allStages":"\u0a38\u0a2d \u0a2a\u0a5c\u0a3e\u0a05",
+    "np.title":"\u0a28\u0a35\u0a3e\u0a02 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a30\u0a4b",
+    "np.projectTitle":"\u0a2a\u0a4d\u0a30\u0a4b\u0a1c\u0a48\u0a15\u0a1f \u0a38\u0a3f\u0a30\u0a32\u0a47\u0a16",
+    "np.purpose":"\u0a2e\u0a15\u0a38\u0a26",
+    "np.state":"\u0a30\u0a3e\u0a1c",
+    "np.district":"\u0a1c\u0a3c\u0a3f\u0a32\u0a4d\u0a39\u0a3e",
+    "np.area":"\u0a30\u0a15\u0a2c\u0a3e (\u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30)",
+    "np.families":"\u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35\u0a3f\u0a24 \u0a2a\u0a30\u0a3f\u0a35\u0a3e\u0a30",
+    "np.comp":"\u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e (\u20b9 \u0a15\u0a30\u0a4b\u0a5c)",
+    "np.location":"\u0a38\u0a25\u0a3e\u0a28",
+    "np.documents":"\u0a38\u0a39\u0a3e\u0a07\u0a15 \u0a26\u0a38\u0a24\u0a3e\u0a35\u0a47\u0a1c\u0a3c",
+    "np.submitBtn":"\u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a30\u0a4b",
+    "np.cancelBtn":"\u0a30\u0a71\u0a26 \u0a15\u0a30\u0a4b",
+    "calc.title":"\u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e \u0a15\u0a48\u0a32\u0a15\u0a41\u0a32\u0a47\u0a1f\u0a30",
+    "calc.area":"\u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a26\u0a3e \u0a30\u0a15\u0a2c\u0a3e (\u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30)",
+    "calc.marketValue":"\u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a26\u0a40 \u0a2c\u0a3e\u0a1c\u0a3c\u0a3e\u0a30 \u0a15\u0a40\u0a2e\u0a24 (\u20b9 \u0a32\u0a71\u0a16 \u0a2a\u0a4d\u0a30\u0a24\u0a40 \u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30)",
+    "calc.areaType":"\u0a16\u0a47\u0a24\u0a30 \u0a26\u0a40 \u0a15\u0a3f\u0a38\u0a2e",
+    "calc.urban":"\u0a38\u0a3c\u0a39\u0a3f\u0a30\u0a40",
+    "calc.rural":"\u0a2a\u0a47\u0a02\u0a21\u0a42",
+    "calc.assets":"\u0a1c\u0a3c\u0a2e\u0a40\u0a28 '\u0a24\u0a47 \u0a1c\u0a3e\u0a07\u0a26\u0a3e\u0a26 \u0a26\u0a3e \u0a2e\u0a41\u0a71\u0a32 (\u20b9 \u0a32\u0a71\u0a16)",
+    "calc.totalLabel":"\u0a05\u0a70\u0a26\u0a3e\u0a1c\u0a3c\u0a28 \u0a15\u0a41\u0a71\u0a32 \u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e",
+    "calc.useInProposal":"\u0a07\u0a39 \u0a05\u0a70\u0a15\u0a5c\u0a3e \u0a28\u0a35\u0a47\u0a02 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a35\u0a3f\u0a71\u0a1a \u0a35\u0a30\u0a24\u0a4b \u2192",
+    "reports.title":"\u0a15\u0a3e\u0a30\u0a1c\u0a15\u0a3e\u0a30\u0a40 \u0a38\u0a3e\u0a30 / MIS \u0a30\u0a3f\u0a2a\u0a4b\u0a30\u0a1f",
+    "reports.byStage":"\u0a2a\u0a5c\u0a3e\u0a05 \u0a05\u0a28\u0a41\u0a38\u0a3e\u0a30",
+    "reports.byState":"\u0a30\u0a3e\u0a1c \u0a05\u0a28\u0a41\u0a38\u0a3e\u0a30",
+    "reports.byPurpose":"\u0a2e\u0a15\u0a38\u0a26 \u0a05\u0a28\u0a41\u0a38\u0a3e\u0a30",
+    "reports.totalProposals":"\u0a15\u0a41\u0a71\u0a32 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35",
+    "reports.totalArea":"\u0a15\u0a41\u0a71\u0a32 \u0a30\u0a15\u0a2c\u0a3e",
+    "reports.familiesAffected":"\u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35\u0a3f\u0a24 \u0a2a\u0a30\u0a3f\u0a35\u0a3e\u0a30",
+    "reports.compAssessed":"\u0a05\u0a70\u0a15\u0a3f\u0a06 \u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e",
+    "calc.inputs":"\u0a07\u0a28\u0a2a\u0a41\u0a71\u0a1f",
+    "calc.estimatedComp":"\u0a05\u0a70\u0a26\u0a3e\u0a1c\u0a3c\u0a28 \u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e",
+    "audit.title":"\u0a06\u0a21\u0a3f\u0a1f \u0a32\u0a4c\u0a17",
+    "audit.sub":"\u0a39\u0a30 \u0a15\u0a47\u0a38 \u0a26\u0a3e \u0a2a\u0a42\u0a30\u0a3e \u0a17\u0a24\u0a40\u0a35\u0a3f\u0a27\u0a40 \u0a07\u0a24\u0a3f\u0a39\u0a3e\u0a38\u0964",
+    "notif.proposal_created":"\u0a28\u0a35\u0a3e\u0a02 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a40\u0a24\u0a3e: \"{title}\" ({district}, {state}).",
+    "notif.stage_advanced":"\"{title}\" {stage} \u0a35\u0a3f\u0a71\u0a1a \u0a05\u0a71\u0a17\u0a47 \u0a35\u0a27\u0a3f\u0a06\u0964",
+    "notif.document_uploaded":"\"{title}\" \u0a32\u0a08 {count} \u0a26\u0a38\u0a24\u0a3e\u0a35\u0a47\u0a1c\u0a3c \u0a05\u0a71\u0a2a\u0a32\u0a4b\u0a21 \u0a15\u0a40\u0a24\u0a47 \u0a17\u0a0f\u0964",
+    "notif.at_risk":"\"{title}\" {stage} \u0a35\u0a3f\u0a71\u0a1a {days} \u0a26\u0a3f\u0a28\u0a3e\u0a02 \u0a24\u0a4b\u0a02 \u0a39\u0a48 \u2014 {threshold}-\u0a26\u0a3f\u0a28 \u0a26\u0a40 \u0a38\u0a40\u0a2e\u0a3e \u0a24\u0a4b\u0a02 \u0a35\u0a71\u0a27\u0964",
+    "risk.factor.overrun":"\u0a07\u0a38 \u0a2a\u0a5c\u0a3e\u0a05 \u0a35\u0a3f\u0a71\u0a1a {days} \u0a26\u0a3f\u0a28, {threshold}-\u0a26\u0a3f\u0a28 \u0a26\u0a40 \u0a38\u0a40\u0a2e\u0a3e \u0a24\u0a4b\u0a02 \u0a35\u0a71\u0a27",
+    "risk.factor.approaching":"\u0a07\u0a38 \u0a2a\u0a5c\u0a3e\u0a05 \u0a26\u0a47 \u0a38\u0a70\u0a2d\u0a3e\u0a35\u0a3f\u0a24 {threshold} \u0a26\u0a3f\u0a28\u0a3e\u0a02 \u0a35\u0a3f\u0a71\u0a1a\u0a4b\u0a02 {days} \u0a26\u0a3f\u0a28 \u0a35\u0a30\u0a24\u0a47 \u0a1c\u0a3e \u0a1a\u0a41\u0a71\u0a15\u0a47",
+    "risk.factor.large_families":"\u0a35\u0a71\u0a21\u0a47 \u0a2a\u0a71\u0a27\u0a30 \u0a26\u0a40 \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 ({families} \u0a2a\u0a30\u0a3f\u0a35\u0a3e\u0a30) \u2014 LARR \u0a05\u0a27\u0a40\u0a28 \u0a35\u0a3f\u0a06\u0a2a\u0a15 \u0a38\u0a32\u0a3e\u0a39 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a40",
+    "risk.factor.above_avg_families":"{families} \u0a2a\u0a30\u0a3f\u0a35\u0a3e\u0a30 \u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35\u0a3f\u0a24 \u2014 \u0a14\u0a38\u0a24 \u0a24\u0a4b\u0a02 \u0a35\u0a71\u0a27 \u0a38\u0a32\u0a3e\u0a39 \u0a26\u0a3e \u0a2c\u0a4b\u0a1d",
+    "risk.factor.large_area":"{area} \u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30 \u2014 \u0a35\u0a71\u0a21\u0a3e \u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a26\u0a3e \u0a1f\u0a41\u0a15\u0a5c\u0a3e, \u0a06\u0a2e \u0a24\u0a4c\u0a30 \u2019\u0a24\u0a47 \u0a35\u0a71\u0a27 \u0a38\u0a30\u0a35\u0a47\u0a16\u0a23/\u0a2e\u0a3e\u0a32\u0a15\u0a40 \u0a35\u0a3f\u0a35\u0a3e\u0a26",
+    "risk.factor.purpose_slow":"{purpose} \u0a2a\u0a4d\u0a30\u0a4b\u0a1c\u0a48\u0a15\u0a1f\u0a3e\u0a02 \u0a35\u0a3f\u0a71\u0a1a \u0a07\u0a24\u0a3f\u0a39\u0a3e\u0a38\u0a15 \u0a24\u0a4c\u0a30 \u2019\u0a24\u0a47 \u0a35\u0a71\u0a27 \u0a2e\u0a28\u0a1c\u0a3c\u0a42\u0a30\u0a40\u0a06\u0a02/\u0a38\u0a32\u0a3e\u0a39 \u0a38\u0a3c\u0a3e\u0a2e\u0a32 \u0a39\u0a41\u0a70\u0a26\u0a40 \u0a39\u0a48",
+    "risk.factor.purpose_fast":"{purpose} \u0a2a\u0a4d\u0a30\u0a4b\u0a1c\u0a48\u0a15\u0a1f \u0a06\u0a2e \u0a24\u0a4c\u0a30 \u2019\u0a24\u0a47 \u0a30\u0a47\u0a16\u0a3f\u0a15 \u0a05\u0a24\u0a47 \u0a24\u0a47\u0a1c\u0a3c\u0a40 \u0a28\u0a3e\u0a32 \u0a05\u0a71\u0a17\u0a47 \u0a35\u0a27\u0a23 \u0a35\u0a3e\u0a32\u0a47 \u0a39\u0a41\u0a70\u0a26\u0a47 \u0a39\u0a28",
+    "risk.factor.on_track":"\u0a38\u0a39\u0a40 \u0a30\u0a3e\u0a39 \u2019\u0a24\u0a47 \u2014 \u0a15\u0a4b\u0a08 \u0a35\u0a27\u0a3f\u0a06 \u0a39\u0a4b\u0a07\u0a06 \u0a1c\u0a4b\u0a16\u0a2e \u0a15\u0a3e\u0a30\u0a15 \u0a28\u0a39\u0a40\u0a02 \u0a2e\u0a3f\u0a32\u0a3f\u0a06",
+    "risk.factor.complete":"\u0a35\u0a30\u0a15\u0a2b\u0a32\u0a4b \u0a2a\u0a42\u0a30\u0a3e \u2014 \u0a15\u0a2c\u0a1c\u0a3c\u0a3e \u0a2a\u0a5c\u0a3e\u0a05",
+    "audit.action.create":"\u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a40\u0a24\u0a3e \"{title}\"",
+    "audit.action.advance":"\"{title}\" \u0a28\u0a42\u0a70 {stage} \u0a24\u0a71\u0a15 \u0a05\u0a71\u0a17\u0a47 \u0a35\u0a27\u0a3e\u0a07\u0a06",
+    "audit.action.upload":"\"{title}\" \u0a32\u0a08 {count} \u0a26\u0a38\u0a24\u0a3e\u0a35\u0a47\u0a1c\u0a3c \u0a05\u0a71\u0a2a\u0a32\u0a4b\u0a21 \u0a15\u0a40\u0a24\u0a47",
+    "audit.action.upload_version":"\"{title}\" \u0a32\u0a08 {count} \u0a26\u0a38\u0a24\u0a3e\u0a35\u0a47\u0a1c\u0a3c \u0a05\u0a71\u0a2a\u0a32\u0a4b\u0a21 \u0a15\u0a40\u0a24\u0a47 (\u0a28\u0a35\u0a3e\u0a02 \u0a38\u0a70\u0a38\u0a15\u0a30\u0a23)",
+    "audit.action.register":"\u0a28\u0a35\u0a3e\u0a02 \u0a16\u0a3e\u0a24\u0a3e \u0a2c\u0a23\u0a3e\u0a07\u0a06 \u0a17\u0a3f\u0a06: {username}",
+    "audit.action.reset":"\u0a21\u0a48\u0a2e\u0a4b \u0a21\u0a47\u0a1f\u0a3e \u0a28\u0a42\u0a70 \u0a2e\u0a42\u0a32 \u0a38\u0a25\u0a3f\u0a24\u0a40 \u0a35\u0a3f\u0a71\u0a1a \u0a30\u0a40\u0a38\u0a48\u0a71\u0a1f \u0a15\u0a40\u0a24\u0a3e",
+    "csv.id":"\u0a06\u0a08\u0a21\u0a40",
+    "csv.title":"\u0a38\u0a3f\u0a30\u0a32\u0a47\u0a16",
+    "csv.purpose":"\u0a2e\u0a15\u0a38\u0a26",
+    "csv.state":"\u0a30\u0a3e\u0a1c",
+    "csv.district":"\u0a1c\u0a3c\u0a3f\u0a32\u0a4d\u0a39\u0a3e",
+    "csv.area":"\u0a30\u0a15\u0a2c\u0a3e (\u0a39\u0a48\u0a15\u0a1f\u0a47\u0a05\u0a30)",
+    "csv.families":"\u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35\u0a3f\u0a24 \u0a2a\u0a30\u0a3f\u0a35\u0a3e\u0a30",
+    "csv.comp":"\u0a2e\u0a41\u0a06\u0a35\u0a1c\u0a3c\u0a3e (\u0a15\u0a30\u0a4b\u0a5c)",
+    "csv.stage":"\u0a2e\u0a4c\u0a1c\u0a42\u0a26\u0a3e \u0a2a\u0a5c\u0a3e\u0a05",
+    "csv.submitted":"\u0a2a\u0a47\u0a38\u0a3c \u0a15\u0a40\u0a24\u0a3e",
+    "csv.daysInStage":"\u0a2a\u0a5c\u0a3e\u0a05 \u0a35\u0a3f\u0a71\u0a1a \u0a26\u0a3f\u0a28",
+    "csv.atRisk":"\u0a1c\u0a4b\u0a16\u0a2e \u0a35\u0a3f\u0a71\u0a1a",
+    "csv.yes":"\u0a39\u0a3e\u0a02",
+    "csv.no":"\u0a28\u0a39\u0a40\u0a02",
+    "np.acquisitionType":"\u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a26\u0a40 \u0a15\u0a3f\u0a38\u0a2e",
+    "np.acquisitionTypeHint":"\u0a38\u0a30\u0a15\u0a3e\u0a30\u0a40 \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a35\u0a3f\u0a71\u0a1a \u0a38\u0a39\u0a3f\u0a2e\u0a24\u0a40 \u0a26\u0a40 \u0a32\u0a4b\u0a5c \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a41\u0a70\u0a26\u0a40\u0964 PPP \u0a05\u0a24\u0a47 \u0a28\u0a3f\u0a71\u0a1c\u0a40 \u0a15\u0a70\u0a2a\u0a28\u0a40 \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a35\u0a3f\u0a71\u0a1a \u0a1c\u0a3c\u0a3f\u0a32\u0a4d\u0a39\u0a3e/\u0a30\u0a3e\u0a1c \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a24\u0a4b\u0a02 \u0a05\u0a71\u0a17\u0a47 \u0a35\u0a27\u0a23 \u0a24\u0a4b\u0a02 \u0a2a\u0a39\u0a3f\u0a32\u0a3e\u0a02 \u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a2e\u0a3e\u0a32\u0a15\u0a3e\u0a02 \u0a26\u0a40 \u0a38\u0a39\u0a3f\u0a2e\u0a24\u0a40 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a40 \u0a39\u0a48\u0964",
+    "compliance.title":"LARR \u0a2a\u0a3e\u0a32\u0a23\u0a3e",
+    "compliance.sub":"LARR \u0a10\u0a15\u0a1f, 2013 \u0a05\u0a27\u0a40\u0a28 \u0a38\u0a2e\u0a3e\u0a1c\u0a3f\u0a15 \u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35 \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a05\u0a24\u0a47 \u0a38\u0a39\u0a3f\u0a2e\u0a24\u0a40 \u0a38\u0a25\u0a3f\u0a24\u0a40\u0964",
+    "compliance.acquisitionType":"\u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a26\u0a40 \u0a15\u0a3f\u0a38\u0a2e",
+    "compliance.siaStatus":"\u0a38\u0a2e\u0a3e\u0a1c\u0a3f\u0a15 \u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35 \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23",
+    "compliance.consent":"\u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a2e\u0a3e\u0a32\u0a15 \u0a38\u0a39\u0a3f\u0a2e\u0a24\u0a40",
+    "compliance.required":"\u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a3e",
+    "compliance.blockedHint":"\u0a38\u0a39\u0a3f\u0a2e\u0a24\u0a40 \u0a38\u0a40\u0a2e\u0a3e \u0a2a\u0a42\u0a30\u0a40 \u0a39\u0a4b\u0a23 \u0a24\u0a71\u0a15 \u0a07\u0a39 \u0a15\u0a47\u0a38 \u0a1c\u0a3c\u0a3f\u0a32\u0a4d\u0a39\u0a3e/\u0a30\u0a3e\u0a1c \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a24\u0a4b\u0a02 \u0a05\u0a71\u0a17\u0a47 \u0a28\u0a39\u0a40\u0a02 \u0a35\u0a27 \u0a38\u0a15\u0a26\u0a3e (\u0a27\u0a3e\u0a30\u0a3e 2(2), LARR \u0a10\u0a15\u0a1f)\u0964",
+    "compliance.save":"\u0a2a\u0a3e\u0a32\u0a23\u0a3e \u0a35\u0a47\u0a30\u0a35\u0a47 \u0a38\u0a70\u0a2d\u0a3e\u0a32\u0a4b",
+    "acq.Government":"\u0a38\u0a30\u0a15\u0a3e\u0a30\u0a40",
+    "acq.PPP":"\u0a1c\u0a28\u0a24\u0a15-\u0a28\u0a3f\u0a71\u0a1c\u0a40 \u0a2d\u0a3e\u0a08\u0a35\u0a3e\u0a32\u0a40 (PPP)",
+    "acq.Private Company":"\u0a28\u0a3f\u0a71\u0a1c\u0a40 \u0a15\u0a70\u0a2a\u0a28\u0a40",
+    "sia.Not Started":"\u0a38\u0a3c\u0a41\u0a30\u0a42 \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a4b\u0a07\u0a06",
+    "sia.In Progress":"\u0a1c\u0a3e\u0a30\u0a40 \u0a39\u0a48",
+    "sia.Completed":"\u0a2a\u0a42\u0a30\u0a3e",
+    "sia.Exempted":"\u0a1b\u0a4b\u0a1f \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24",
+    "obj.title":"\u0a1c\u0a28\u0a24\u0a15 \u0a07\u0a24\u0a30\u0a3e\u0a1c\u0a3c",
+    "obj.sub":"\u0a15\u0a4b\u0a08 \u0a35\u0a40 \u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35\u0a3f\u0a24 \u0a35\u0a3f\u0a05\u0a15\u0a24\u0a40 \u0a07\u0a38 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u2019\u0a24\u0a47 \u0a07\u0a24\u0a30\u0a3e\u0a1c\u0a3c \u0a26\u0a30\u0a1c \u0a15\u0a30 \u0a38\u0a15\u0a26\u0a3e \u0a39\u0a48 (LARR \u0a10\u0a15\u0a1f, \u0a27\u0a3e\u0a30\u0a3e 15)\u0964 \u0a32\u0a4c\u0a17\u0a07\u0a28 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a3e \u0a28\u0a39\u0a40\u0a02\u0964",
+    "obj.name":"\u0a24\u0a41\u0a39\u0a3e\u0a21\u0a3e \u0a28\u0a3e\u0a2e",
+    "obj.contact":"\u0a38\u0a70\u0a2a\u0a30\u0a15",
+    "obj.message":"\u0a07\u0a24\u0a30\u0a3e\u0a1c\u0a3c \u0a26\u0a3e \u0a35\u0a47\u0a30\u0a35\u0a3e",
+    "obj.submit":"\u0a07\u0a24\u0a30\u0a3e\u0a1c\u0a3c \u0a26\u0a30\u0a1c \u0a15\u0a30\u0a4b",
+    "obj.response":"\u0a05\u0a27\u0a3f\u0a15\u0a3e\u0a30\u0a40 \u0a26\u0a3e \u0a1c\u0a35\u0a3e\u0a2c",
+    "obj.markReviewed":"\u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a05\u0a24 \u0a28\u0a3f\u0a38\u0a3c\u0a3e\u0a28\u0a2c\u0a71\u0a27 \u0a15\u0a30\u0a4b",
+    "obj.markResolved":"\u0a39\u0a71\u0a32 \u0a15\u0a40\u0a24\u0a3e \u0a28\u0a3f\u0a38\u0a3c\u0a3e\u0a28\u0a2c\u0a71\u0a27 \u0a15\u0a30\u0a4b",
+    "obj.none":"\u0a05\u0a1c\u0a47 \u0a24\u0a71\u0a15 \u0a15\u0a4b\u0a08 \u0a07\u0a24\u0a30\u0a3e\u0a1c\u0a3c \u0a26\u0a30\u0a1c \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a4b\u0a07\u0a06\u0964",
+    "objstatus.Pending":"\u0a2c\u0a15\u0a3e\u0a07\u0a06",
+    "objstatus.Reviewed":"\u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a05\u0a24",
+    "objstatus.Resolved":"\u0a39\u0a71\u0a32 \u0a15\u0a40\u0a24\u0a3e",
+    "nav.precedents":"\u0a2a\u0a3f\u0a1b\u0a32\u0a47-\u0a2b\u0a48\u0a38\u0a32\u0a47 \u0a32\u0a3e\u0a07\u0a2c\u0a4d\u0a30\u0a47\u0a30\u0a40",
+    "prec.title":"\u0a2a\u0a3f\u0a1b\u0a32\u0a47-\u0a2b\u0a48\u0a38\u0a32\u0a47 \u0a32\u0a3e\u0a07\u0a2c\u0a4d\u0a30\u0a47\u0a30\u0a40",
+    "prec.sub":"\u0a2a\u0a3f\u0a1b\u0a32\u0a47 \u0a35\u0a3f\u0a35\u0a3e\u0a26\u0a3e\u0a02 \u0a26\u0a40 \u0a38\u0a25\u0a3f\u0a24\u0a40 \u0a05\u0a24\u0a47 \u0a09\u0a39\u0a28\u0a3e\u0a02 \u0a26\u0a3e \u0a39\u0a71\u0a32 \u0a15\u0a3f\u0a35\u0a47\u0a02 \u0a39\u0a4b\u0a07\u0a06 \u2014 \u0a16\u0a4b\u0a1c\u0a23\u0a2f\u0a4b\u0a17 \u0a38\u0a70\u0a38\u0a25\u0a3e\u0a17\u0a24 \u0a1c\u0a3e\u0a23\u0a15\u0a3e\u0a30\u0a40, \u0a15\u0a4b\u0a08 \u0a38\u0a3f\u0a16\u0a32\u0a3e\u0a08-\u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24 \u0a2e\u0a3e\u0a21\u0a32 \u0a28\u0a39\u0a40\u0a02\u0964",
+    "prec.searchPlaceholder":"\u0a15\u0a40\u0a35\u0a30\u0a21, \u0a1f\u0a48\u0a17 \u0a1c\u0a3e\u0a02 \u0a38\u0a25\u0a3f\u0a24\u0a40 \u0a28\u0a3e\u0a32 \u0a16\u0a4b\u0a1c\u0a4b\u2026",
+    "prec.none":"\u0a24\u0a41\u0a39\u0a3e\u0a21\u0a40 \u0a16\u0a4b\u0a1c \u0a28\u0a3e\u0a32 \u0a15\u0a4b\u0a08 \u0a2a\u0a3f\u0a1b\u0a32\u0a3e-\u0a2b\u0a48\u0a38\u0a32\u0a3e \u0a2e\u0a47\u0a32 \u0a28\u0a39\u0a40\u0a02 \u0a16\u0a3e\u0a02\u0a26\u0a3e\u0964",
+    "prec.addTitle":"\u0a07\u0a71\u0a15 \u0a2a\u0a3f\u0a1b\u0a32\u0a3e-\u0a2b\u0a48\u0a38\u0a32\u0a3e \u0a1c\u0a4b\u0a5c\u0a4b",
+    "prec.fieldTitle":"\u0a38\u0a3f\u0a30\u0a32\u0a47\u0a16",
+    "prec.fieldTags":"\u0a1f\u0a48\u0a17",
+    "prec.tagsHint":"\u0a15\u0a3e\u0a2e\u0a47 \u0a28\u0a3e\u0a32 \u0a35\u0a71\u0a16 \u0a15\u0a30\u0a4b, \u0a1c\u0a3f\u0a35\u0a47\u0a02 \u0a38\u0a39\u0a3f\u0a2e\u0a24\u0a40, PPP, \u0a35\u0a3e\u0a2a\u0a38\u0a40",
+    "prec.fieldSituation":"\u0a38\u0a25\u0a3f\u0a24\u0a40",
+    "prec.fieldResolution":"\u0a39\u0a71\u0a32",
+    "prec.addBtn":"\u0a32\u0a3e\u0a07\u0a2c\u0a4d\u0a30\u0a47\u0a30\u0a40 \u0a35\u0a3f\u0a71\u0a1a \u0a1c\u0a4b\u0a5c\u0a4b",
+    "prec.situation":"\u0a38\u0a25\u0a3f\u0a24\u0a40",
+    "prec.resolution":"\u0a39\u0a71\u0a32",
+    "prec.relatedTitle":"\u0a38\u0a70\u0a2c\u0a70\u0a27\u0a3f\u0a24 \u0a2a\u0a3f\u0a1b\u0a32\u0a47-\u0a2b\u0a48\u0a38\u0a32\u0a47",
+    "prec.relatedSub":"\u0a2e\u0a15\u0a38\u0a26 \u0a05\u0a24\u0a47 \u0a07\u0a24\u0a30\u0a3e\u0a1c\u0a3c \u0a26\u0a47 \u0a15\u0a40\u0a35\u0a30\u0a21 \u0a28\u0a3e\u0a32 \u0a2e\u0a47\u0a32 \u2014 \u0a28\u0a3f\u0a2f\u0a2e-\u0a06\u0a27\u0a3e\u0a30\u0a3f\u0a24, AI-\u0a24\u0a3f\u0a06\u0a30 \u0a28\u0a39\u0a40\u0a02\u0964",
+    "login.continueWithGoogle":"Google \u0a28\u0a3e\u0a32 \u0a1c\u0a3e\u0a30\u0a40 \u0a30\u0a71\u0a16\u0a4b",
+    "login.or":"\u0a1c\u0a3e\u0a02",
+    "login.email":"\u0a08\u0a2e\u0a47\u0a32",
+    "login.phone":"\u0a2b\u0a3c\u0a4b\u0a28 \u0a28\u0a70\u0a2c\u0a30",
+    "login.resendVerification":"\u0a2a\u0a41\u0a38\u0a3c\u0a1f\u0a40\u0a15\u0a30\u0a28 \u0a08\u0a2e\u0a47\u0a32 \u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a2d\u0a47\u0a1c\u0a4b",
+    "login.verifyEmailSent":"\u0a16\u0a3e\u0a24\u0a3e \u0a2c\u0a23 \u0a17\u0a3f\u0a06! \u0a2a\u0a41\u0a38\u0a3c\u0a1f\u0a40\u0a15\u0a30\u0a28 \u0a32\u0a3f\u0a70\u0a15 \u0a32\u0a08 \u0a06\u0a2a\u0a23\u0a40 \u0a08\u0a2e\u0a47\u0a32 \u0a26\u0a47\u0a16\u0a4b, \u0a2b\u0a3f\u0a30 \u0a38\u0a3e\u0a08\u0a28 \u0a07\u0a28 \u0a15\u0a30\u0a4b\u0964",
+    "login.demoVerifyTitle":"\u0a21\u0a48\u0a2e\u0a4b \u0a2e\u0a4b\u0a21: \u0a15\u0a4b\u0a08 \u0a08\u0a2e\u0a47\u0a32 \u0a38\u0a30\u0a35\u0a30 \u0a15\u0a4c\u0a02\u0a2b\u0a3f\u0a17\u0a30 \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a48",
+    "login.demoVerifyHint":"\u0a06\u0a2a\u0a23\u0a3e \u0a16\u0a3e\u0a24\u0a3e \u0a2a\u0a41\u0a38\u0a3c\u0a1f\u0a40 \u0a15\u0a30\u0a28 \u0a32\u0a08 \u0a07\u0a39 \u0a32\u0a3f\u0a70\u0a15 \u0a15\u0a32\u0a3f\u0a71\u0a15 \u0a15\u0a30\u0a4b (\u0a2a\u0a4d\u0a30\u0a4b\u0a21\u0a15\u0a38\u0a3c\u0a28 \u0a35\u0a3f\u0a71\u0a1a \u0a07\u0a39 \u0a24\u0a41\u0a39\u0a3e\u0a28\u0a42\u0a70 \u0a08\u0a2e\u0a47\u0a32 \u0a15\u0a40\u0a24\u0a3e \u0a1c\u0a3e\u0a02\u0a26\u0a3e):",
+    "hero.govLine":"\u0a2a\u0a47\u0a02\u0a21\u0a42 \u0a35\u0a3f\u0a15\u0a3e\u0a38 \u0a2e\u0a70\u0a24\u0a30\u0a3e\u0a32\u0a3e \u00b7 \u0a2d\u0a3e\u0a30\u0a24 \u0a38\u0a30\u0a15\u0a3e\u0a30",
+    "hero.headline":"\u0a39\u0a30 \u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a28\u0a42\u0a70, \u0a2a\u0a5c\u0a3e\u0a05 \u0a26\u0a30 \u0a2a\u0a5c\u0a3e\u0a05 \u0a1f\u0a30\u0a48\u0a15 \u0a15\u0a30\u0a4b\u0964",
+    "hero.subtitle":"LARR \u0a10\u0a15\u0a1f, 2013 \u0a26\u0a47 \u0a05\u0a38\u0a32 \u0a2a\u0a5c\u0a3e\u0a35\u0a3e\u0a02 \u0a05\u0a28\u0a41\u0a38\u0a3e\u0a30 \u0a30\u0a3e\u0a38\u0a3c\u0a1f\u0a30\u0a40 \u0a15\u0a47\u0a38-\u0a1f\u0a30\u0a48\u0a15\u0a3f\u0a70\u0a17 \u2014 \u0a38\u0a3c\u0a41\u0a30\u0a42\u0a06\u0a24\u0a40 \u0a38\u0a30\u0a35\u0a47\u0a16\u0a23 \u0a24\u0a4b\u0a02 \u0a15\u0a2c\u0a1c\u0a3c\u0a47 \u0a24\u0a71\u0a15, \u0a05\u0a38\u0a32 \u0a38\u0a2e\u0a47\u0a02 \u0a35\u0a3f\u0a71\u0a1a\u0964",
+  },
+};
+
+let currentLang = localStorage.getItem('bhoomisetu_lang') || 'en';
+
+function t(key){
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+}
+
+// Interpolates {placeholders} in a translated template with params, e.g.
+// tf('notif.stage_advanced', {title:'X', stage:'Y'}) -> '"X" moved to Y.'
+function tf(key, params){
+  let str = t(key);
+  if(!params) return str;
+  for(const k in params){
+    str = str.split('{' + k + '}').join(String(params[k]));
+  }
+  return str;
+}
+
+function setLang(lang){
+  if(!I18N[lang]) return;
+  currentLang = lang;
+  localStorage.setItem('bhoomisetu_lang', lang);
+  applyStaticTranslations();
+  if(typeof render === 'function' && document.getElementById('main') && document.getElementById('main').style.display !== 'none'){
+    render();
+  }
+}
+
+// Translates elements present before login (login/register screens) and
+// the always-visible sidebar chrome, via data-i18n attributes. Dynamic
+// view content (Dashboard, Proposals, etc.) is translated by render()
+// itself reading t() directly each time it rebuilds the DOM.
+function applyStaticTranslations(){
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    if(el.placeholder !== undefined && el.dataset.i18nAttr === 'placeholder') el.placeholder = t(key);
+    else el.textContent = t(key);
+  });
+  ['langSwitcher', 'langSwitcherTop'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.value = currentLang;
+  });
+}
+
+let proposals = [];
+let role = 'district';
+let currentUser = null;
+let view = 'dashboard';
+let pendingLatLng = null;
+// Public/citizen mode: a no-login, read-only view of the dashboard and map,
+// for the "Citizens: public accountability" stakeholder from the pitch deck.
+// It reuses GET /api/proposals, which has always been unauthenticated.
+let publicMode = false;
+
+/* =====================================================================
+   BACKEND API LAYER
+   All data now lives server-side in a SQLite database (see server.js).
+   These helpers wrap fetch() so the rest of the app can stay simple.
+===================================================================== */
+const API_BASE = '/api';
+
+async function apiGet(path){
+  const res = await fetch(API_BASE + path);
+  if(!res.ok){
+    const err = await res.json().catch(()=>({error:'Request failed'}));
+    throw err;
+  }
+  return res.json();
+}
+async function apiPost(path, body){
+  const res = await fetch(API_BASE + path, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw data;
+  return data;
+}
+async function apiPatch(path, body){
+  const res = await fetch(API_BASE + path, {
+    method:'PATCH',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw data;
+  return data;
+}
+async function apiUpload(path, files){
+  const form = new FormData();
+  for(const file of files) form.append('documents', file);
+  const res = await fetch(API_BASE + path, {method:'POST', body:form});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw data;
+  return data;
+}
+
+function showLoginScreen(message, successMessage){
+  document.getElementById('publicHeader').style.display = '';
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('registerScreen').style.display = 'none';
+  document.getElementById('sidebar').style.display = 'none';
+  document.getElementById('main').style.display = 'none';
+  document.getElementById('loginError').textContent = message || '';
+  document.getElementById('loginSuccess').textContent = successMessage || '';
+}
+
+function showRegisterScreen(){
+  document.getElementById('publicHeader').style.display = '';
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('registerScreen').style.display = 'flex';
+  document.getElementById('sidebar').style.display = 'none';
+  document.getElementById('main').style.display = 'none';
+  document.getElementById('registerError').textContent = '';
+}
+
+function showApp(){
+  document.getElementById('publicHeader').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('sidebar').style.display = '';
+  document.getElementById('main').style.display = '';
+  document.getElementById('whoami').textContent = currentUser.name;
+  updateSidebarForMode();
+  startNotificationPolling();
+  updatePendingSyncBadge();
+  syncOutbox();
+}
+
+async function checkAuth(){
+  const res = await fetch('/api/auth/me');
+  if(!res.ok) throw new Error('Not logged in');
+  currentUser = await res.json();
+  role = currentUser.role;
+  showApp();
+}
+
+// Restricts the sidebar to Dashboard + National Map, and swaps "Log out"
+// for "Sign in", when browsing as an unauthenticated public visitor.
+function updateSidebarForMode(){
+  document.querySelectorAll('#mainnav [data-view="proposals"], #mainnav [data-view="audit"], #mainnav [data-view="reports"], #mainnav [data-view="precedents"]').forEach(b=>{
+    b.style.display = publicMode ? 'none' : '';
+  });
+  document.querySelectorAll('#mainnav [data-view="new"]').forEach(b=>{
+    b.style.display = (publicMode || role !== 'district') ? 'none' : '';
+  });
+  document.getElementById('roleLabel').textContent = publicMode ? t('sidebar.viewingAs') : t('sidebar.signedInAs');
+  document.getElementById('whoami').textContent = publicMode ? 'Public visitor (read-only)' : (currentUser ? currentUser.name : '');
+  document.getElementById('logoutBtn').textContent = publicMode ? t('sidebar.signIn') : t('sidebar.logout');
+  document.getElementById('notifBellBtn').parentElement.style.display = publicMode ? 'none' : '';
+}
+
+async function enterPublicMode(startView){
+  publicMode = true;
+  currentUser = null;
+  role = 'public';
+  view = startView || 'dashboard';
+  document.getElementById('publicHeader').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('sidebar').style.display = '';
+  document.getElementById('main').style.display = '';
+  updateSidebarForMode();
+  stopNotificationPolling();
+  await boot();
+}
+
+/* =====================================================================
+   NOTIFICATIONS
+   In-app alerts (broadcast to a role or a specific user) for events the
+   Expected Solution asks for: new proposals, stage advances, document
+   uploads, and cases newly crossing their at-risk threshold. Polled every
+   45s while signed in - no websockets needed for a system this size.
+===================================================================== */
+let notifications = [];
+let notifPollTimer = null;
+
+function renderNotifBadge(){
+  const badge = document.getElementById('notifBadge');
+  if(!badge) return;
+  const unread = notifications.filter(n=>!n.read).length;
+  badge.style.display = unread > 0 ? '' : 'none';
+  badge.textContent = unread > 9 ? '9+' : String(unread);
+}
+
+// Rebuilds a notification's message from its translated template (kind +
+// params) so it appears in whichever language is selected, falling back to
+// the English message stored server-side for any kind with no template.
+function notifText(n){
+  if(!n.params) return n.message;
+  const params = { ...n.params };
+  if(params.stageIndex !== undefined) params.stage = stageName(params.stageIndex);
+  const key = 'notif.' + n.kind;
+  const translated = tf(key, params);
+  return translated === key ? n.message : translated;
+}
+
+function renderNotifList(){
+  const list = document.getElementById('notifList');
+  if(!list) return;
+  list.innerHTML = notifications.length ? notifications.map(n => `
+    <div class="notif-item ${n.read ? '' : 'unread'}" data-id="${n.id}" data-proposal="${n.proposal_id || ''}">
+      ${escapeHtml(notifText(n))}
+      <span class="notif-time">${new Date(n.created_at).toLocaleString()}</span>
+    </div>
+  `).join('') : `<div class="notif-empty">${t('common.noNotifications')}</div>`;
+}
+
+async function refreshNotifications(){
+  if(publicMode || !currentUser) return;
+  try{
+    notifications = await apiGet('/notifications');
+    renderNotifBadge();
+    if(document.getElementById('notifPanel').style.display !== 'none') renderNotifList();
+  }catch(e){ /* polling failure isn't critical - just try again next tick */ }
+}
+
+function startNotificationPolling(){
+  refreshNotifications();
+  clearInterval(notifPollTimer);
+  notifPollTimer = setInterval(refreshNotifications, 45000);
+}
+
+function stopNotificationPolling(){
+  clearInterval(notifPollTimer);
+  notifPollTimer = null;
+  notifications = [];
+  renderNotifBadge();
+  document.getElementById('notifPanel').style.display = 'none';
+}
+
+async function resetData(){
+  try{
+    proposals = await apiPost('/reset');
+    render();
+    showToast('\u2713 Demo data reset to defaults.');
+  }catch(e){
+    showToast('\u26A0 Could not reset data: ' + (e.error || 'server error'));
+  }
+}
+
+/* =====================================================================
+   HELPERS
+===================================================================== */
+function fmtHa(n){ return n.toLocaleString('en-IN') + ' ha'; }
+function fmtCr(n){ return '\u20B9' + n.toLocaleString('en-IN') + ' Cr'; }
+function fmtNum(n){ return n.toLocaleString('en-IN'); }
+function stageColor(i){ return STAGES[i].color; }
+function stageName(i){ return t('stage.' + i); }
+// Falls back to the raw stored value if a purpose has no translation entry
+// (shouldn't happen for the fixed dropdown list, but keeps this safe).
+function purposeName(purpose){
+  const key = 'purpose.' + purpose;
+  const val = t(key);
+  return val === key ? purpose : val;
+}
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.innerHTML = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=> t.classList.remove('show'), 2800);
+}
+
+function setView(v, data){
+  view = v;
+  render();
+  window.scrollTo({top:0, behavior:'instant'});
+}
+
+/* =====================================================================
+   RENDER: ROOT
+===================================================================== */
+function render(){
+  // Public visitors only get the read-only Dashboard and National Map.
+  if(publicMode && view !== 'dashboard' && view !== 'map' && view !== 'calculator') view = 'dashboard';
+
+  document.querySelectorAll('.navbtn[data-view]').forEach(b=>{
+    b.classList.toggle('active', b.dataset.view === view && view !== 'new');
+  });
+  const main = document.getElementById('main');
+  if(view === 'dashboard') main.innerHTML = viewDashboard();
+  else if(view === 'map') main.innerHTML = viewMap();
+  else if(view === 'calculator') main.innerHTML = viewCalculator();
+  else if(view === 'proposals') main.innerHTML = viewProposals();
+  else if(view === 'audit') {
+    main.innerHTML = `<div class="topbar"><div><h1>${t('audit.title')}</h1><p class="sub">${t('audit.sub')}</p></div></div><div class="panel" id="auditLogPanel">${t('common.loading')}</div>`;
+    loadAudit();
+  }
+  else if(view === 'new') main.innerHTML = viewNewProposal();
+  else if(view === 'detail') main.innerHTML = viewDetail(window._selectedId);
+  else if(view === 'reports') {
+    main.innerHTML = `<div class="topbar"><div><h1>${t('reports.title')}</h1><p class="sub">National totals and state/purpose/stage breakdowns for decision-makers.</p></div></div><div class="panel" id="reportPanel">Loading report\u2026</div>`;
+    loadReport();
+  }
+  else if(view === 'precedents') {
+    main.innerHTML = viewPrecedents();
+    loadPrecedents();
+  }
+
+  attachHandlers();
+  if(view === 'map') initLeafletMap();
+  if(view === 'calculator') attachCalculatorHandlers();
+  if(view === 'new') initPickMap();
+  if(view === 'detail'){
+    const selected = proposals.find(x=>x.id===window._selectedId);
+    if(selected && !selected._pending){
+      loadDocuments(window._selectedId);
+      loadObjections(window._selectedId);
+      loadRelatedPrecedents(window._selectedId);
+    }
+  }
+}
+
+function goToProposal(id){
+  window._selectedId = id;
+  setView('detail');
+}
+
+/* =====================================================================
+   DASHBOARD
+===================================================================== */
+function viewDashboard(){
+  const areaNotified = proposals.reduce((s,p)=>s+p.area,0);
+  const areaAcquired = proposals.filter(p=>p.stage>=3).reduce((s,p)=>s+p.area,0);
+  const compDisbursed = proposals.filter(p=>p.stage>=4).reduce((s,p)=>s+p.comp,0);
+  const familiesResettled = proposals.filter(p=>p.stage===5).reduce((s,p)=>s+p.families,0);
+  const atRiskList = proposals.filter(p=>p.at_risk);
+  const topRisk = [...proposals].filter(p=>!p._pending && p.risk_score >= 35).sort((a,b)=>b.risk_score-a.risk_score).slice(0,5);
+
+  const counts = STAGES.map((s,i)=>proposals.filter(p=>p.stage===i).length);
+  const maxCount = Math.max(...counts, 1);
+
+  const recent = [...proposals].sort((a,b)=> a.date < b.date ? 1 : -1).slice(0,6);
+
+  return `
+    <div class="topbar">
+      <div>
+        <h1>${t('dash.title')}</h1>
+        <p class="sub">Real-time view across ${proposals.length} active land-acquisition cases, all states.</p>
+      </div>
+      ${!publicMode ? `<button class="btn btn-ghost" onclick="resetData()">\u21BB Reset demo data</button>` : ''}
+    </div>
+
+    ${atRiskList.length ? `
+      <div class="alert-banner">
+        <div class="alert-banner-head">\u26A0\uFE0F ${atRiskList.length} case${atRiskList.length>1?'s':''} flagged at risk \u2014 stalled longer than expected in their current stage.</div>
+        <div class="alert-banner-list">
+          ${atRiskList.slice(0,4).map(p=>`<span class="alert-chip" onclick="${publicMode?'':`window._selectedId='${p.id}';setView('detail')`}">${escapeHtml(p.title)} \u00B7 ${p.days_in_stage}d in ${stageName(p.stage)}</span>`).join('')}
+          ${atRiskList.length>4 ? `<span class="alert-chip more">+${atRiskList.length-4} more</span>` : ''}
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">${t('dash.areaNotified')}</div><div class="kpi-value">${fmtHa(areaNotified)}</div><div class="kpi-delta">across ${proposals.length} proposals</div></div>
+      <div class="kpi-card"><div class="kpi-label">${t('dash.areaAcquired')}</div><div class="kpi-value">${fmtHa(areaAcquired)}</div><div class="kpi-delta">geo-tagged or further</div></div>
+      <div class="kpi-card"><div class="kpi-label">${t('dash.compDisbursed')}</div><div class="kpi-value">${fmtCr(compDisbursed)}</div><div class="kpi-delta">R&R stage or complete</div></div>
+      <div class="kpi-card"><div class="kpi-label">${t('dash.familiesResettled')}</div><div class="kpi-value">${fmtNum(familiesResettled)}</div><div class="kpi-delta">possession complete</div></div>
+      <div class="kpi-card risk"><div class="kpi-label">${t('dash.casesAtRisk')}</div><div class="kpi-value">${atRiskList.length}</div><div class="kpi-delta">stalled past expected stage duration</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Pipeline by stage</h3>
+        <p class="hint">How many cases currently sit at each of the six workflow stages.</p>
+        ${STAGES.map((s,i)=>`
+          <div class="funnel-row">
+            <div class="funnel-label">${stageName(i)}</div>
+            <div class="funnel-track">
+              <div class="funnel-fill" style="width:${(counts[i]/maxCount*100).toFixed(0)}%; background:${s.color};">
+                <span>${counts[i]}</span>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="panel">
+        <h3>${t('dash.recentActivity')}</h3>
+        <p class="hint">Latest submissions and updates.</p>
+        ${recent.map(p=>`
+          <div class="activity-item">
+            <div class="dot" style="background:${stageColor(p.stage)}"></div>
+            <div>
+              <div><strong>${escapeHtml(p.title)}</strong> \u2014 ${escapeHtml(p.state)}</div>
+              <div class="t">${stageName(p.stage)} \u00B7 ${p.date}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>${t('dash.topRisk')}</h3>
+      <p class="hint">Rule-based ranking (stage overrun + case scale + project category) \u2014 not a trained model, so every score is explainable. See a case's detail page for the full breakdown.</p>
+      ${topRisk.length ? topRisk.map(p=>`
+        <div class="activity-item" ${publicMode ? '' : `style="cursor:pointer;" onclick="window._selectedId='${p.id}';setView('detail')"`}>
+          <div class="dot" style="background:${RISK_COLORS[p.risk_level]}"></div>
+          <div style="flex:1;">
+            <div><strong>${escapeHtml(p.title)}</strong> \u2014 ${escapeHtml(p.state)} ${riskBadge(p)}</div>
+            <div class="t">${escapeHtml(riskFactorTexts(p)[0] || '')}</div>
+          </div>
+        </div>
+      `).join('') : `<div class="empty-hint">${t('dash.noTopRisk')}</div>`}
+    </div>
+  `;
+}
+
+/* =====================================================================
+   MAP (Leaflet.js + OpenStreetMap tiles - real GIS mapping)
+===================================================================== */
+function viewMap(){
+  return `
+    <div class="topbar">
+      <div>
+        <h1>${t('nav.map')}</h1>
+        <p class="sub">Every parcel, geo-tagged and colour-coded by stage. Cases outlined in red are flagged at risk. Click a marker for details.</p>
+      </div>
+    </div>
+    <div id="mapWrap">
+      <div class="geomap" id="geoMap"></div>
+      <div class="legend">
+        ${STAGES.map(s=>`<div class="legend-row"><span class="legend-dot" style="background:${s.color}"></span>${s.name}</div>`).join('')}
+        <div class="legend-row"><span class="legend-dot" style="background:#fff;border:2px solid #C1272D;"></span>At risk</div>
+      </div>
+      <div class="map-detail-card" id="mapDetailCard"></div>
+    </div>
+  `;
+}
+
+// Tracks the live Leaflet map instance so we can tear it down cleanly the
+// next time this view is rendered (render() replaces #geoMap's parent via
+// innerHTML, so the old map's DOM is discarded - .remove() releases its
+// tile-layer listeners rather than leaking them).
+let _mainMap = null;
+
+function initLeafletMap(){
+  const el = document.getElementById('geoMap');
+  if(!el || typeof L === 'undefined') return;
+  if(_mainMap){ _mainMap.remove(); _mainMap = null; }
+
+  const map = L.map(el, { scrollWheelZoom: true }).setView([22.5, 79], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  proposals.forEach(p=>{
+    const marker = L.circleMarker([p.lat, p.lng], {
+      radius: 9,
+      color: p.at_risk ? '#C1272D' : '#ffffff',
+      weight: p.at_risk ? 3 : 2,
+      fillColor: stageColor(p.stage),
+      fillOpacity: 0.9,
+    }).addTo(map);
+    marker.bindTooltip(p.title, { direction: 'top', offset: [0, -8] });
+    marker.on('click', ()=> showMapDetail(p.id));
+  });
+
+  _mainMap = map;
+}
+
+function showMapDetail(id){
+  const p = proposals.find(x=>x.id===id);
+  const card = document.getElementById('mapDetailCard');
+  card.innerHTML = `
+    <button class="close" onclick="document.getElementById('mapDetailCard').classList.remove('show')">\u2715</button>
+    <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${purposeName(p.purpose)}</div>
+    <div style="font-weight:700;font-size:15px;margin-bottom:6px;">${p.title}</div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">${p.district}, ${p.state}</div>
+    <span class="badge" style="background:${stageColor(p.stage)}22;color:${stageColor(p.stage)};">${stageName(p.stage)}</span>
+    ${p.at_risk ? `<span class="badge risk-badge">\u26A0 At risk \u00B7 ${p.days_in_stage}d</span>` : ''}
+    <div style="display:flex;gap:14px;margin-top:12px;font-size:12.5px;">
+      <div><strong>${fmtHa(p.area)}</strong><br><span style="color:var(--muted)">Area</span></div>
+      <div><strong>${fmtCr(p.comp)}</strong><br><span style="color:var(--muted)">Compensation</span></div>
+    </div>
+    ${!publicMode ? `<button class="btn btn-primary btn-sm" style="margin-top:14px;width:100%;justify-content:center;" onclick="window._selectedId='${p.id}';setView('detail')">View Full Timeline</button>` : ''}
+  `;
+  card.classList.add('show');
+}
+
+/* =====================================================================
+   COMPENSATION CALCULATOR
+   A standalone, public-accessible estimator implementing the actual LARR
+   Act 2013 formula (Section 26 + Second Schedule multiplication factor +
+   Section 30(2) solatium) rather than a free-text guess. Available to
+   public visitors too - this is as much a citizen transparency tool as an
+   officer aid: "how much could I get for my land?" is exactly the kind of
+   question the Act's own formula can answer.
+===================================================================== */
+function viewCalculator(){
+  return `
+    <div class="topbar">
+      <div>
+        <h1>Compensation Calculator</h1>
+        <p class="sub">Estimate compensation under the Right to Fair Compensation and Transparency in Land Acquisition, Rehabilitation and Resettlement Act, 2013.</p>
+      </div>
+    </div>
+    <div class="empty-hint">This is an informational estimate only, for planning purposes. The actual award is determined by the Land Acquisition Officer under Section 26 and the First/Second Schedules of the LARR Act, and may include heads (severance, injurious affection, transport, re-settlement costs) not modelled here.</div>
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Inputs</h3>
+        <div class="form-grid">
+          <div class="field full">
+            <label>${t('calc.area')}</label>
+            <input type="number" id="calcArea" min="0" step="0.01" value="1">
+          </div>
+          <div class="field full">
+            <label>${t('calc.marketValue')}</label>
+            <input type="number" id="calcMarketValue" min="0" step="0.1" value="50">
+            <div class="helptext">Use the circle rate / recent registered sale-deed value for similar land nearby.</div>
+          </div>
+          <div class="field full">
+            <label>${t('calc.areaType')}</label>
+            <select id="calcAreaType">
+              <option value="urban">${t('calc.urban')}</option>
+              <option value="rural" selected>${t('calc.rural')}</option>
+            </select>
+          </div>
+          <div class="field full" id="calcMultiplierField">
+            <label>Rural multiplication factor <span id="calcMultiplierValue"></span></label>
+            <input type="range" id="calcMultiplier" min="1" max="2" step="0.1" value="1.5">
+            <div class="helptext">Second Schedule: notified by the state government, 1\u20132\u00D7 based on distance from the nearest urban area \u2014 closer trends toward 1\u00D7, remote trends toward 2\u00D7.</div>
+          </div>
+          <div class="field full">
+            <label>${t('calc.assets')}</label>
+            <input type="number" id="calcAssets" min="0" step="0.1" value="0">
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Estimated compensation</h3>
+        <div id="calcBreakdown"></div>
+      </div>
+    </div>
+  `;
+}
+
+function computeLarrCompensation(){
+  const area = parseFloat(document.getElementById('calcArea').value) || 0;
+  const marketValue = parseFloat(document.getElementById('calcMarketValue').value) || 0;
+  const areaType = document.getElementById('calcAreaType').value;
+  const multiplier = areaType === 'rural' ? (parseFloat(document.getElementById('calcMultiplier').value) || 1) : 1;
+  const assets = parseFloat(document.getElementById('calcAssets').value) || 0;
+
+  const baseLandValueLakh = marketValue * area * multiplier;
+  const preSolatiumLakh = baseLandValueLakh + assets;
+  const solatiumLakh = preSolatiumLakh; // Section 30(2): 100% solatium
+  const totalLakh = preSolatiumLakh + solatiumLakh;
+  return { area, marketValue, areaType, multiplier, assets, baseLandValueLakh, preSolatiumLakh, solatiumLakh, totalLakh, totalCr: totalLakh / 100 };
+}
+
+function renderCalc(){
+  const box = document.getElementById('calcBreakdown');
+  if(!box) return;
+  const r = computeLarrCompensation();
+  const lakh = (n) => '\u20B9' + n.toLocaleString('en-IN', {maximumFractionDigits:1}) + ' L';
+  box.innerHTML = `
+    <table class="report-table">
+      <tbody>
+        <tr><td>Base land value (market value \u00D7 area \u00D7 factor)</td><td style="text-align:right;">${lakh(r.baseLandValueLakh)}</td></tr>
+        <tr><td>+ Value of assets (trees / wells / structures)</td><td style="text-align:right;">${lakh(r.assets)}</td></tr>
+        <tr><td>= Compensation before solatium</td><td style="text-align:right;">${lakh(r.preSolatiumLakh)}</td></tr>
+        <tr><td>+ Solatium (100% \u2014 Section 30(2))</td><td style="text-align:right;">${lakh(r.solatiumLakh)}</td></tr>
+      </tbody>
+    </table>
+    <div class="kpi-card" style="margin-top:16px;">
+      <div class="kpi-label">${t('calc.totalLabel')}</div>
+      <div class="kpi-value">${fmtCr(Math.round(r.totalCr * 100) / 100)}</div>
+      <div class="kpi-delta">${lakh(r.totalLakh)}</div>
+    </div>
+    ${(!publicMode && role === 'district') ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:14px;width:100%;justify-content:center;" onclick="usePrefillComp(${r.totalCr})">${t('calc.useInProposal')}</button>` : ''}
+  `;
+}
+
+function attachCalculatorHandlers(){
+  ['calcArea','calcMarketValue','calcAreaType','calcMultiplier','calcAssets'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.addEventListener('input', onCalcInput);
+  });
+  onCalcInput();
+}
+
+function onCalcInput(){
+  const areaType = document.getElementById('calcAreaType').value;
+  const multiplierField = document.getElementById('calcMultiplierField');
+  if(multiplierField) multiplierField.style.display = areaType === 'rural' ? '' : 'none';
+  const mv = document.getElementById('calcMultiplierValue');
+  if(mv) mv.textContent = '(' + parseFloat(document.getElementById('calcMultiplier').value).toFixed(1) + '\u00D7)';
+  renderCalc();
+}
+
+function usePrefillComp(cr){
+  window._prefillComp = Math.round(cr * 100) / 100;
+  setView('new');
+  showToast('Compensation estimate applied \u2014 review and adjust before submitting.');
+}
+
+/* =====================================================================
+   PROPOSALS LIST
+===================================================================== */
+function viewProposals(){
+  const states = [...new Set(proposals.map(p=>p.state))].sort();
+  return `
+    <div class="topbar">
+      <div>
+        <h1>${t('nav.proposals')}</h1>
+        <p class="sub">All land-acquisition cases across every stage.</p>
+      </div>
+    </div>
+    <div class="filters">
+      <select class="filter" id="fState">
+        <option value="">${t('table.allStates')}</option>
+        ${states.map(s=>`<option value="${s}">${s}</option>`).join('')}
+      </select>
+      <select class="filter" id="fStage">
+        <option value="">${t('table.allStages')}</option>
+        ${STAGES.map((s,i)=>`<option value="${i}">${stageName(i)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="panel" style="padding:0; overflow:hidden;">
+      <div id="tableHolder">${proposalsTable(proposals)}</div>
+    </div>
+  `;
+}
+
+function escapeHtml(value){
+  return String(value).replace(/[&<>'"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character]));
+}
+
+// Rebuilds an audit-log entry's detail line from its translated action
+// template (audit.action.*) so it appears in the selected language,
+// falling back to the English `detail` text stored server-side for any
+// action with no params/template (e.g. an older row, or 'reset').
+function auditText(log){
+  if(!log.params) return log.detail;
+  const params = { ...log.params };
+  if(params.stageIndex !== undefined) params.stage = stageName(params.stageIndex);
+  const key = (log.action === 'upload' && params.versioned) ? 'audit.action.upload_version' : 'audit.action.' + log.action;
+  const translated = tf(key, params);
+  return translated === key ? log.detail : translated;
+}
+
+async function loadAudit(){
+  const panel = document.getElementById('auditLogPanel');
+  if(!panel) return;
+  try{
+    const logs = await apiGet('/audit');
+    if(view !== 'audit') return;
+    panel.innerHTML = logs.length ? logs.map(log => `
+      <div style="padding:14px 18px;border-bottom:1px solid var(--line);">
+        <strong>${escapeHtml(log.username)}</strong> <span style="color:var(--muted)">(${escapeHtml(log.role)})</span> — ${escapeHtml(auditText(log))}
+        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${new Date(log.timestamp).toLocaleString()}</div>
+      </div>
+    `).join('') : '<div class="empty-hint">No write activity has been recorded yet.</div>';
+  }catch(error){
+    panel.innerHTML = `<div class="empty-hint">Could not load audit history: ${escapeHtml(error.error || 'server error')}</div>`;
+  }
+}
+
+async function loadReport(){
+  const panel = document.getElementById('reportPanel');
+  if(!panel) return;
+  try{
+    const s = await apiGet('/reports/summary');
+    if(view !== 'reports') return;
+    panel.innerHTML = `
+      <div class="no-print" style="display:flex;gap:10px;margin-bottom:18px;">
+        <button class="btn btn-primary btn-sm" onclick="window.print()">${t('common.print')}</button>
+        <a class="btn btn-ghost btn-sm" href="/api/proposals/export?lang=${currentLang}" download>${t('common.downloadCsv')}</a>
+      </div>
+      <div class="kpi-grid" style="margin-bottom:24px;">
+        <div class="kpi-card"><div class="kpi-label">${t('reports.totalProposals')}</div><div class="kpi-value">${fmtNum(s.total_proposals)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t('reports.totalArea')}</div><div class="kpi-value">${fmtHa(s.total_area_hectares)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t('reports.familiesAffected')}</div><div class="kpi-value">${fmtNum(s.total_families_affected)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t('reports.compAssessed')}</div><div class="kpi-value">${fmtCr(s.total_compensation_cr)}</div></div>
+      </div>
+      <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+        <div>
+          <h3 style="margin:0 0 10px;font-size:14px;">${t('reports.byStage')}</h3>
+          <table class="report-table"><thead><tr><th>${t('table.stage')}</th><th>${t('nav.proposals')}</th></tr></thead>
+          <tbody>${s.by_stage.map((r,i)=>`<tr><td>${escapeHtml(stageName(i))}</td><td>${fmtNum(r.count)}</td></tr>`).join('')}</tbody></table>
+        </div>
+        <div>
+          <h3 style="margin:0 0 10px;font-size:14px;">${t('reports.byState')}</h3>
+          <table class="report-table"><thead><tr><th>${t('table.state')}</th><th>${t('nav.proposals')}</th></tr></thead>
+          <tbody>${s.by_state.map(r=>`<tr><td>${escapeHtml(r.state)}</td><td>${fmtNum(r.count)}</td></tr>`).join('')}</tbody></table>
+        </div>
+      </div>
+      <h3 style="margin:24px 0 10px;font-size:14px;">${t('reports.byPurpose')}</h3>
+      <table class="report-table"><thead><tr><th>${t('table.purpose')}</th><th>${t('nav.proposals')}</th></tr></thead>
+      <tbody>${s.by_purpose.map(r=>`<tr><td>${escapeHtml(purposeName(r.purpose))}</td><td>${fmtNum(r.count)}</td></tr>`).join('')}</tbody></table>
+      <div style="font-size:11px;color:var(--muted);margin-top:16px;">Generated ${new Date(s.generated_at).toLocaleString()}. At-risk cases: ${fmtNum(s.at_risk_count)}.</div>
+    `;
+  }catch(error){
+    panel.innerHTML = `<div class="empty-hint">Could not load the report: ${escapeHtml(error.error || 'server error')}</div>`;
+  }
+}
+
+// Rebuilds a case's risk-factor sentences from the server's structured
+// codes+params (risk_factor_codes) via the risk.factor.* templates, so
+// they read correctly in the selected language. Falls back to the
+// English risk_factors strings for any older/unexpected shape.
+function riskFactorTexts(p){
+  if(p.risk_factor_codes && p.risk_factor_codes.length){
+    return p.risk_factor_codes.map(f => {
+      const params = { ...f.params };
+      if(params.purpose) params.purpose = purposeName(params.purpose);
+      return tf('risk.factor.' + f.code, params);
+    });
+  }
+  return p.risk_factors || [];
+}
+
+/* =====================================================================
+   PRECEDENT LIBRARY
+   A searchable, tagged library of past dispute situations and how they
+   were resolved - "institutional memory" officers can search directly,
+   plus a rule-based (tag/keyword overlap, not ML) "related precedents"
+   suggestion on a case's detail page. See findRelatedPrecedents() in
+   server.js for the matching logic.
+===================================================================== */
+function viewPrecedents(){
+  const canAdd = !publicMode && (role === 'district' || role === 'ministry');
+  return `
+    <div class="topbar">
+      <div>
+        <h1>${t('prec.title')}</h1>
+        <p class="sub">${t('prec.sub')}</p>
+      </div>
+    </div>
+    <div class="panel">
+      <input type="text" id="precSearch" placeholder="${t('prec.searchPlaceholder')}" oninput="loadPrecedents(this.value)" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;margin-bottom:16px;">
+      <div id="precedentList">${t('common.loading')}</div>
+    </div>
+    ${canAdd ? `
+      <div class="panel">
+        <h3>${t('prec.addTitle')}</h3>
+        <form id="precedentForm" onsubmit="return addPrecedent(event)">
+          <div class="form-grid">
+            <div class="field full">
+              <label>${t('prec.fieldTitle')} <span class="req">*</span></label>
+              <input type="text" id="precTitle" required>
+            </div>
+            <div class="field full">
+              <label>${t('prec.fieldTags')} <span class="req">*</span></label>
+              <input type="text" id="precTags" placeholder="${t('prec.tagsHint')}" required>
+            </div>
+            <div class="field full">
+              <label>${t('prec.fieldSituation')} <span class="req">*</span></label>
+              <textarea id="precSituation" required rows="2" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;"></textarea>
+            </div>
+            <div class="field full">
+              <label>${t('prec.fieldResolution')} <span class="req">*</span></label>
+              <textarea id="precResolution" required rows="2" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;"></textarea>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">${t('prec.addBtn')}</button>
+        </form>
+      </div>
+    ` : ''}
+  `;
+}
+
+function precedentCard(p){
+  return `
+    <div style="padding:14px 0;border-bottom:1px solid var(--line);">
+      <strong>${escapeHtml(p.title)}</strong>
+      <div style="margin:4px 0 8px;">${p.tags.split(',').map(tag => `<span class="badge" style="background:var(--green-pale);color:var(--green-l);margin-right:6px;">${escapeHtml(tag.trim())}</span>`).join('')}</div>
+      <div style="font-size:12.5px;color:var(--ink);"><strong>${t('prec.situation')}:</strong> ${escapeHtml(p.situation)}</div>
+      <div style="font-size:12.5px;color:var(--ink);margin-top:4px;"><strong>${t('prec.resolution')}:</strong> ${escapeHtml(p.resolution)}</div>
+    </div>
+  `;
+}
+
+async function loadPrecedents(search){
+  const list = document.getElementById('precedentList');
+  if(!list) return;
+  try{
+    const q = search !== undefined ? search : (document.getElementById('precSearch')?.value || '');
+    const precedents = await apiGet(`/precedents${q ? '?search=' + encodeURIComponent(q) : ''}`);
+    if(view !== 'precedents') return;
+    list.innerHTML = precedents.length ? precedents.map(precedentCard).join('') : `<div class="empty-hint">${t('prec.none')}</div>`;
+  }catch(error){
+    list.innerHTML = `<div class="empty-hint">${escapeHtml(error.error || 'Could not load the precedent library.')}</div>`;
+  }
+}
+
+async function addPrecedent(evt){
+  evt.preventDefault();
+  const title = document.getElementById('precTitle').value.trim();
+  const tags = document.getElementById('precTags').value.trim();
+  const situation = document.getElementById('precSituation').value.trim();
+  const resolution = document.getElementById('precResolution').value.trim();
+  try{
+    await apiPost('/precedents', { title, tags, situation, resolution });
+    document.getElementById('precedentForm').reset();
+    await loadPrecedents('');
+    showToast('\u2713 Precedent added to the library.');
+  }catch(error){
+    showToast('\u26A0 ' + (error.error || 'Could not add precedent.'));
+  }
+  return false;
+}
+
+async function loadRelatedPrecedents(id){
+  const box = document.getElementById('relatedPrecedents');
+  if(!box) return;
+  try{
+    const precedents = await apiGet(`/proposals/${id}/precedents`);
+    if(view !== 'detail') return;
+    if(precedents.length){
+      box.style.display = '';
+      box.innerHTML = `<h3>${t('prec.relatedTitle')}</h3><p class="hint">${t('prec.relatedSub')}</p>` + precedents.map(precedentCard).join('');
+    } else {
+      box.style.display = 'none';
+      box.innerHTML = '';
+    }
+  }catch(error){ box.style.display = 'none'; box.innerHTML = ''; }
+}
+
+function riskBadge(p){
+  if(p._pending) return `<span class="badge" style="background:#E7E7E7;color:#777;">Pending sync</span>`;
+  const c = RISK_COLORS[p.risk_level] || '#777';
+  const tooltip = riskFactorTexts(p).join(' \u00B7 ');
+  return `<span class="badge" style="background:${c}22;color:${c};" title="${escapeHtml(tooltip)}">${t('risk.' + p.risk_level)} \u00B7 ${p.risk_score}</span>`;
+}
+
+function proposalsTable(list){
+  if(list.length === 0){
+    return `<div style="padding:26px;text-align:center;color:var(--muted);font-size:13px;">No proposals match these filters.</div>`;
+  }
+  return `
+    <table class="proplist">
+      <thead><tr>
+        <th>${t('table.project')}</th><th>${t('table.state')}</th><th>${t('table.purpose')}</th><th>${t('table.area')}</th><th>${t('table.stage')}</th><th>${t('table.risk')}</th><th>${t('table.submitted')}</th>
+      </tr></thead>
+      <tbody>
+        ${list.map(p=> p._pending ? `
+          <tr>
+            <td><strong>${escapeHtml(p.title)}</strong></td>
+            <td>${escapeHtml(p.state)}</td>
+            <td>${PURPOSE_ICON[p.purpose]||''} ${escapeHtml(purposeName(p.purpose))}</td>
+            <td>${fmtHa(p.area)}</td>
+            <td colspan="2">${riskBadge(p)} <span style="color:var(--muted);font-size:11.5px;">will submit automatically when back online</span></td>
+            <td>${p.date}</td>
+          </tr>
+        ` : `
+          <tr class="rowclick" onclick="window._selectedId='${p.id}';setView('detail')">
+            <td><strong>${p.title}</strong></td>
+            <td>${p.state}</td>
+            <td>${PURPOSE_ICON[p.purpose]||''} ${purposeName(p.purpose)}</td>
+            <td>${fmtHa(p.area)}</td>
+            <td><span class="badge" style="background:${stageColor(p.stage)}22;color:${stageColor(p.stage)};">${stageName(p.stage)}</span></td>
+            <td>${riskBadge(p)}</td>
+            <td>${p.date}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function applyFilters(){
+  const st = document.getElementById('fState').value;
+  const sg = document.getElementById('fStage').value;
+  let list = proposals;
+  if(st) list = list.filter(p=>p.state===st);
+  if(sg !== '') list = list.filter(p=>p.stage===parseInt(sg));
+  document.getElementById('tableHolder').innerHTML = proposalsTable(list);
+}
+
+/* =====================================================================
+   DETAIL / TIMELINE
+===================================================================== */
+function viewDetail(id){
+  const p = proposals.find(x=>x.id===id);
+  if(!p) return `<p>Not found. <button class="btn btn-ghost" onclick="setView('proposals')">Back</button></p>`;
+  if(p._pending){
+    return `
+      <div class="topbar"><div>
+        <button class="btn btn-ghost btn-sm" style="margin-bottom:10px;" onclick="setView('proposals')">\u2190 All proposals</button>
+        <h1>${escapeHtml(p.title)}</h1>
+        <p class="sub">${PURPOSE_ICON[p.purpose]||''} ${escapeHtml(purposeName(p.purpose))} \u00B7 ${escapeHtml(p.district)}, ${escapeHtml(p.state)}</p>
+      </div></div>
+      <div class="panel">
+        <div class="empty-hint" style="margin-bottom:0;">\u23F3 <strong>Saved offline, not yet synced.</strong> This proposal was captured on this device while offline and will be submitted to the server automatically once you\u2019re back online. Documents and the workflow timeline will be available here after it syncs.</div>
+      </div>
+    `;
+  }
+  const canAdvance = role === 'district' && p.stage < STAGES.length - 1;
+
+  return `
+    <div class="topbar">
+      <div>
+        <button class="btn btn-ghost btn-sm" style="margin-bottom:10px;" onclick="setView('proposals')">\u2190 All proposals</button>
+        <h1>${p.title}</h1>
+        <p class="sub">${PURPOSE_ICON[p.purpose]||''} ${purposeName(p.purpose)} \u00B7 ${p.district}, ${p.state} \u00B7 Submitted ${p.date}</p>
+      </div>
+      ${canAdvance ? `<button class="btn btn-primary" onclick="advanceStage('${p.id}')">Advance to Next Stage \u2192</button>` : ''}
+    </div>
+
+    ${p.at_risk ? `
+      <div class="risk-note">
+        \u26A0\uFE0F <strong>Flagged at risk:</strong> this case has been in "${stageName(p.stage)}" for ${p.days_in_stage} days \u2014 past the ${p.risk_threshold_days}-day expected threshold for this stage.
+      </div>
+    ` : ''}
+
+    <div class="panel">
+      <h3>Predicted delay risk</h3>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;">
+        <span class="badge" style="background:${RISK_COLORS[p.risk_level]}22;color:${RISK_COLORS[p.risk_level]};font-size:13px;padding:6px 12px;">${t('risk.' + p.risk_level)} \u00B7 ${p.risk_score}/100</span>
+        <div style="flex:1;height:8px;background:#EEE;border-radius:4px;overflow:hidden;">
+          <div style="height:100%;width:${p.risk_score}%;background:${RISK_COLORS[p.risk_level]};"></div>
+        </div>
+      </div>
+      <p class="hint" style="margin-bottom:6px;">Rule-based estimate from stage duration, case scale, and project category \u2014 not a black-box model. Why:</p>
+      <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--ink);line-height:1.7;">
+        ${riskFactorTexts(p).map(f=>`<li>${escapeHtml(f)}</li>`).join('')}
+      </ul>
+    </div>
+
+    <div class="panel">
+      <h3>Workflow progress</h3>
+      <p class="hint">Current stage: <strong style="color:${stageColor(p.stage)}">${stageName(p.stage)}</strong></p>
+      <div class="timeline">
+        ${STAGES.map((s,i)=>`
+          <div class="tl-step">
+            <div class="tl-dot" style="background:${i<=p.stage ? stageColor(i) : '#C7D4CD'};">
+              ${i < p.stage ? '\u2713' : i+1}
+            </div>
+            <div class="tl-label">${stageName(i)}</div>
+            ${i===p.stage ? `<div class="tl-date">Current</div>` : ''}
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Case details</h3>
+      <div class="detail-grid">
+        <div class="detail-stat"><div class="l">Area</div><div class="v">${fmtHa(p.area)}</div></div>
+        <div class="detail-stat"><div class="l">Families Affected</div><div class="v">${fmtNum(p.families)}</div></div>
+        <div class="detail-stat"><div class="l">Compensation</div><div class="v">${fmtCr(p.comp)}</div></div>
+        <div class="detail-stat"><div class="l">Coordinates</div><div class="v" style="font-size:13px;">${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}</div></div>
+      </div>
+      ${!canAdvance && role==='ministry' ? `<div class="empty-hint">Viewing as Central Ministry (read-only). Switch to District Officer in the sidebar to advance this case.</div>` : ''}
+      ${p.stage === STAGES.length-1 ? `<div class="empty-hint">This case has reached Possession \u2014 workflow complete.</div>` : ''}
+    </div>
+
+    <div class="panel" id="compliancePanel">
+      <h3>${t('compliance.title')}</h3>
+      <p class="hint">${t('compliance.sub')}</p>
+      <div class="detail-grid">
+        <div class="detail-stat"><div class="l">${t('compliance.acquisitionType')}</div><div class="v">${t('acq.' + p.acquisition_type)}</div></div>
+        <div class="detail-stat"><div class="l">${t('compliance.siaStatus')}</div><div class="v">${t('sia.' + p.sia_status)}</div></div>
+      </div>
+      ${CONSENT_THRESHOLD[p.acquisition_type] ? `
+        <div style="margin-top:16px;">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;">
+            <span>${t('compliance.consent')}</span>
+            <span><strong>${p.consent_percentage}%</strong> / ${CONSENT_THRESHOLD[p.acquisition_type]}% ${t('compliance.required')}</span>
+          </div>
+          <div style="height:8px;background:#EEE;border-radius:4px;overflow:hidden;">
+            <div style="height:100%;width:${Math.min(p.consent_percentage,100)}%;background:${p.consent_percentage >= CONSENT_THRESHOLD[p.acquisition_type] ? RISK_COLORS.Low : RISK_COLORS.High};"></div>
+          </div>
+          ${p.consent_percentage < CONSENT_THRESHOLD[p.acquisition_type] && p.stage <= 1 ? `<div class="empty-hint" style="margin-top:10px;">${t('compliance.blockedHint')}</div>` : ''}
+        </div>
+      ` : ''}
+      ${role==='district' && !publicMode && !p._pending ? `
+        <form id="complianceForm" onsubmit="return updateCompliance(event, '${p.id}')" style="margin-top:18px;border-top:1px solid var(--line);padding-top:16px;">
+          <div class="form-grid">
+            <div class="field">
+              <label>${t('compliance.acquisitionType')}</label>
+              <select id="cAcquisitionType">
+                <option value="Government" ${p.acquisition_type==='Government'?'selected':''}>${t('acq.Government')}</option>
+                <option value="PPP" ${p.acquisition_type==='PPP'?'selected':''}>${t('acq.PPP')}</option>
+                <option value="Private Company" ${p.acquisition_type==='Private Company'?'selected':''}>${t('acq.Private Company')}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>${t('compliance.consent')} (%)</label>
+              <input type="number" id="cConsent" min="0" max="100" value="${p.consent_percentage}">
+            </div>
+            <div class="field full">
+              <label>${t('compliance.siaStatus')}</label>
+              <select id="cSiaStatus">
+                <option value="Not Started" ${p.sia_status==='Not Started'?'selected':''}>${t('sia.Not Started')}</option>
+                <option value="In Progress" ${p.sia_status==='In Progress'?'selected':''}>${t('sia.In Progress')}</option>
+                <option value="Completed" ${p.sia_status==='Completed'?'selected':''}>${t('sia.Completed')}</option>
+                <option value="Exempted" ${p.sia_status==='Exempted'?'selected':''}>${t('sia.Exempted')}</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">${t('compliance.save')}</button>
+        </form>
+      ` : ''}
+    </div>
+
+    <div class="panel">
+      <h3>${t('obj.title')}</h3>
+      <p class="hint">${t('obj.sub')}</p>
+      <div id="objectionsList" style="margin-bottom:16px;color:var(--muted);font-size:12.5px;">${t('common.loading')}</div>
+      <form id="objectionForm" onsubmit="return fileObjection(event, '${p.id}')" style="border-top:1px solid var(--line);padding-top:16px;">
+        <div class="form-grid">
+          <div class="field">
+            <label>${t('obj.name')} <span class="req">*</span></label>
+            <input type="text" id="objName" required>
+          </div>
+          <div class="field">
+            <label>${t('obj.contact')} (${t('common.optional')})</label>
+            <input type="text" id="objContact">
+          </div>
+          <div class="field full">
+            <label>${t('obj.message')} <span class="req">*</span></label>
+            <textarea id="objMessage" required rows="3" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;"></textarea>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">${t('obj.submit')}</button>
+      </form>
+    </div>
+
+    <div class="panel" id="relatedPrecedents" style="display:none;"></div>
+
+    <div class="panel">
+      <h3>Supporting documents</h3>
+      <p class="hint">Upload survey documents or compensation proof. PDF, PNG, and JPG files up to 10 MB each. Re-uploading a file with the same name keeps the old copy as a version instead of replacing it.</p>
+      <form id="documentForm" onsubmit="return uploadDocuments(event, '${p.id}')">
+        <input type="file" id="documentFiles" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+        <button type="submit" class="btn btn-primary btn-sm">Upload documents</button>
+      </form>
+      <div id="documentList" style="margin-top:14px;color:var(--muted);font-size:12.5px;">Loading documents...</div>
+    </div>
+  `;
+}
+
+async function loadObjections(id){
+  const list = document.getElementById('objectionsList');
+  if(!list) return;
+  try{
+    const objections = await apiGet(`/proposals/${id}/objections`);
+    if(view !== 'detail') return;
+    const statusColor = { Pending:'#C1272D', Reviewed:'#D98A3D', Resolved:'#2D6A4F' };
+    list.innerHTML = objections.length ? objections.map(o => `
+      <div style="padding:12px 0;border-bottom:1px solid var(--line);">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:start;">
+          <strong>${escapeHtml(o.name)}</strong>
+          <span class="badge" style="background:${statusColor[o.status]}22;color:${statusColor[o.status]};flex-shrink:0;">${t('objstatus.' + o.status)}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--ink);margin-top:4px;">${escapeHtml(o.message)}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">${new Date(o.filed_at).toLocaleString()}${o.contact ? ' \u00B7 ' + escapeHtml(o.contact) : ''}</div>
+        ${o.officer_response ? `<div style="margin-top:8px;padding:8px 10px;background:var(--green-pale);border-radius:6px;font-size:12px;"><strong>${t('obj.response')}:</strong> ${escapeHtml(o.officer_response)}</div>` : ''}
+        ${(role==='district'||role==='ministry') && !publicMode ? `
+          <div style="margin-top:8px;display:flex;gap:14px;">
+            ${o.status!=='Reviewed' ? `<button type="button" class="notif-markall" onclick="respondObjection(${o.id}, '${id}', 'Reviewed')">${t('obj.markReviewed')}</button>` : ''}
+            ${o.status!=='Resolved' ? `<button type="button" class="notif-markall" onclick="respondObjection(${o.id}, '${id}', 'Resolved')">${t('obj.markResolved')}</button>` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `).join('') : `<div class="empty-hint">${t('obj.none')}</div>`;
+  }catch(error){
+    list.innerHTML = `<div class="empty-hint">${escapeHtml(error.error || 'Could not load objections.')}</div>`;
+  }
+}
+
+async function fileObjection(evt, id){
+  evt.preventDefault();
+  const name = document.getElementById('objName').value.trim();
+  const contact = document.getElementById('objContact').value.trim();
+  const message = document.getElementById('objMessage').value.trim();
+  try{
+    await apiPost(`/proposals/${id}/objections`, { name, contact, message });
+    document.getElementById('objectionForm').reset();
+    await loadObjections(id);
+    showToast('\u2713 Objection filed successfully.');
+  }catch(error){
+    showToast('\u26A0 ' + (error.error || 'Could not file objection.'));
+  }
+  return false;
+}
+
+async function respondObjection(objId, proposalId, status){
+  try{
+    await apiPatch(`/objections/${objId}`, { status });
+    await loadObjections(proposalId);
+    showToast('\u2713 Objection updated.');
+  }catch(error){
+    showToast('\u26A0 ' + (error.error || 'Could not update objection.'));
+  }
+}
+
+async function updateCompliance(evt, id){
+  evt.preventDefault();
+  const acquisitionType = document.getElementById('cAcquisitionType').value;
+  const consentPercentage = parseFloat(document.getElementById('cConsent').value) || 0;
+  const siaStatus = document.getElementById('cSiaStatus').value;
+  try{
+    const updated = await apiPatch(`/proposals/${id}/compliance`, { acquisitionType, consentPercentage, siaStatus });
+    const idx = proposals.findIndex(p => p.id === id);
+    if(idx !== -1) proposals[idx] = updated;
+    showToast('\u2713 Compliance details updated.');
+    render();
+  }catch(error){
+    showToast('\u26A0 ' + (error.error || 'Could not update compliance.'));
+  }
+  return false;
+}
+
+async function loadDocuments(id){
+  const list = document.getElementById('documentList');
+  if(!list) return;
+  try{
+    const documents = await apiGet(`/proposals/${id}/documents`);
+    list.innerHTML = documents.length ? documents.map(doc => `
+      <div class="doc-row" data-name="${escapeHtml(doc.original_name)}">
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center;">
+          <span>${escapeHtml(doc.original_name)} <small>(${(doc.size / 1024).toFixed(1)} KB)</small>${doc.version > 1 ? ` <small style="color:var(--green-l);font-weight:700;">v${doc.version}</small>` : ''}</span>
+          <span style="display:flex;gap:14px;align-items:center;">
+            ${doc.version > 1 ? `<button type="button" class="notif-markall" onclick="toggleDocHistory('${id}', this)">Version history</button>` : ''}
+            <a href="/api/documents/${doc.id}/download">Download</a>
+          </span>
+        </div>
+        <div class="doc-history" style="display:none;"></div>
+      </div>
+    `).join('') : 'No documents uploaded yet.';
+  }catch(error){
+    list.textContent = error.error || 'Could not load documents.';
+  }
+}
+
+// Re-uploading a file with the same name creates a new version (see the
+// server's document-versioning logic) instead of silently overwriting the
+// old one. This lazily fetches and shows the full version chain for one
+// document when its "Version history" link is clicked.
+async function toggleDocHistory(proposalId, btn){
+  const wrap = btn.closest('.doc-row');
+  const histDiv = wrap.querySelector('.doc-history');
+  const name = wrap.dataset.name;
+  if(histDiv.style.display !== 'none'){
+    histDiv.style.display = 'none';
+    btn.textContent = 'Version history';
+    return;
+  }
+  btn.textContent = 'Hide history';
+  histDiv.style.display = 'block';
+  histDiv.innerHTML = '<div style="padding:6px 0;color:var(--muted);font-size:11.5px;">Loading\u2026</div>';
+  try{
+    const all = await apiGet(`/proposals/${proposalId}/documents?all=1`);
+    const versions = all.filter(d => d.original_name === name);
+    histDiv.innerHTML = versions.map(v => `
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 14px;font-size:12px;color:${v.is_current ? 'var(--ink)' : 'var(--muted)'};border-left:2px solid var(--line);margin-top:2px;">
+        <span>v${v.version}${v.is_current ? ' (current)' : ''} \u2014 ${escapeHtml(v.uploaded_by)}, ${new Date(v.uploaded_at).toLocaleString()}</span>
+        <a href="/api/documents/${v.id}/download">Download</a>
+      </div>
+    `).join('');
+  }catch(error){
+    histDiv.innerHTML = '<div style="padding:6px 0;color:var(--terra);font-size:11.5px;">Could not load version history.</div>';
+  }
+}
+
+async function uploadDocuments(evt, id){
+  evt.preventDefault();
+  const input = document.getElementById('documentFiles');
+  if(!input.files.length){ showToast('Select at least one document.'); return false; }
+
+  if(!navigator.onLine){
+    await queueOutboxDocuments(id, input.files);
+    input.value = '';
+    updatePendingSyncBadge();
+    showToast('\u2713 Saved offline. These documents will upload automatically once you\u2019re back online.');
+    return false;
+  }
+
+  try{
+    await apiUpload(`/proposals/${id}/documents`, input.files);
+    input.value = '';
+    await loadDocuments(id);
+    showToast('\u2713 Documents uploaded successfully.');
+  }catch(error){
+    if(error instanceof TypeError){
+      await queueOutboxDocuments(id, input.files);
+      input.value = '';
+      updatePendingSyncBadge();
+      showToast('\u2713 Saved offline. These documents will upload automatically once you\u2019re back online.');
+      return false;
+    }
+    showToast('\u26A0 ' + (error.error || 'Could not upload documents.'));
+  }
+  return false;
+}
+
+async function advanceStage(id){
+  const p = proposals.find(x=>x.id===id);
+  if(!p || p.stage >= STAGES.length-1) return;
+  try{
+    const updated = await apiPost(`/proposals/${id}/advance`, {});
+    Object.assign(p, updated);
+    showToast(`\u2713 "${p.title}" moved to <strong>${stageName(p.stage)}</strong>`);
+    setView('detail');
+  }catch(e){
+    showToast('\u26A0 ' + (e.error || 'Could not advance stage.'));
+  }
+}
+
+/* =====================================================================
+   NEW PROPOSAL FORM
+===================================================================== */
+function viewNewProposal(){
+  const html = `
+    <div class="topbar">
+      <div>
+        <h1>${t('np.title')}</h1>
+        <p class="sub">Register a new land-acquisition case. It enters the workflow at "Proposal Submitted".</p>
+      </div>
+    </div>
+    <div class="panel">
+      <form id="newPropForm" onsubmit="return submitProposal(event)">
+        <div class="form-grid">
+          <div class="field full">
+            <label>${t('np.projectTitle')} <span class="req">*</span></label>
+            <input type="text" id="npTitle" required placeholder="e.g. NH-27 Bypass Widening">
+          </div>
+          <div class="field">
+            <label>${t('np.purpose')} <span class="req">*</span></label>
+            <select id="npPurpose" required>
+              ${Object.keys(PURPOSE_ICON).map(k=>`<option value="${k}">${purposeName(k)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>${t('np.state')} <span class="req">*</span></label>
+            <input type="text" id="npState" required placeholder="e.g. Uttar Pradesh">
+          </div>
+          <div class="field">
+            <label>${t('np.district')} <span class="req">*</span></label>
+            <input type="text" id="npDistrict" required placeholder="e.g. Karnal">
+          </div>
+          <div class="field">
+            <label>${t('np.area')} <span class="req">*</span></label>
+            <input type="number" id="npArea" required min="1" placeholder="e.g. 150">
+          </div>
+          <div class="field">
+            <label>${t('np.families')}</label>
+            <input type="number" id="npFamilies" min="0" placeholder="e.g. 80">
+          </div>
+          <div class="field">
+            <label>${t('np.comp')}</label>
+            <input type="number" id="npComp" min="0" placeholder="e.g. 45" value="${window._prefillComp != null ? window._prefillComp : ''}">
+            ${window._prefillComp != null ? `<div class="helptext">Prefilled from the Compensation Calculator \u2014 adjust if needed.</div>` : ''}
+          </div>
+          <div class="field">
+            <label>${t('np.acquisitionType')}</label>
+            <select id="npAcquisitionType">
+              <option value="Government">${t('acq.Government')}</option>
+              <option value="PPP">${t('acq.PPP')}</option>
+              <option value="Private Company">${t('acq.Private Company')}</option>
+            </select>
+            <div class="helptext">${t('np.acquisitionTypeHint')}</div>
+          </div>
+          <div class="field full">
+            <label>${t('np.location')} <span class="req">*</span></label>
+            <div class="helptext" style="margin-bottom:6px;">Click on the map to drop a pin for the project site.</div>
+            <div class="geomap" id="pickMap"></div>
+            <div class="helptext" id="pickCoords" style="margin-top:6px;">No location selected yet.</div>
+          </div>
+          <div class="field full">
+            <label>${t('np.documents')}</label>
+            <input type="file" id="npDocuments" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+            <div class="helptext">Optional: PDF, PNG, or JPG files up to 10 MB each.</div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">${t('np.submitBtn')}</button>
+        <button type="button" class="btn btn-ghost" onclick="setView('dashboard')">${t('np.cancelBtn')}</button>
+      </form>
+    </div>
+  `;
+  window._prefillComp = null;
+  return html;
+}
+
+// Tracks the live picker map instance for the same reason as _mainMap above.
+let _pickMap = null;
+let _pickMarker = null;
+
+function initPickMap(){
+  pendingLatLng = null;
+  _pickMarker = null;
+  const el = document.getElementById('pickMap');
+  if(!el || typeof L === 'undefined') return;
+  if(_pickMap){ _pickMap.remove(); _pickMap = null; }
+
+  const map = L.map(el).setView([22.5, 79], 4);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  map.on('click', (e)=>{
+    pendingLatLng = { lat: e.latlng.lat, lng: e.latlng.lng };
+    if(_pickMarker) map.removeLayer(_pickMarker);
+    _pickMarker = L.marker(e.latlng).addTo(map);
+    document.getElementById('pickCoords').innerHTML = `Selected: ${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)}`;
+  });
+
+  _pickMap = map;
+}
+
+async function submitProposal(evt){
+  evt.preventDefault();
+  if(!pendingLatLng){
+    showToast('Please click the map to set a location.');
+    return false;
+  }
+  const form = evt.target;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const originalLabel = submitBtn ? submitBtn.textContent : '';
+  if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = 'Submitting\u2026'; }
+
+  const payload = {
+    title: document.getElementById('npTitle').value.trim(),
+    purpose: document.getElementById('npPurpose').value,
+    state: document.getElementById('npState').value.trim(),
+    district: document.getElementById('npDistrict').value.trim(),
+    area: parseFloat(document.getElementById('npArea').value) || 0,
+    families: parseInt(document.getElementById('npFamilies').value) || 0,
+    comp: parseFloat(document.getElementById('npComp').value) || 0,
+    acquisitionType: document.getElementById('npAcquisitionType').value,
+    lat: pendingLatLng.lat, lng: pendingLatLng.lng,
+  };
+  const documents = document.getElementById('npDocuments').files;
+
+  // Offline field capture: with no connection at all, don't even attempt
+  // the request - queue it immediately instead of waiting on a timeout.
+  if(!navigator.onLine){
+    await queueProposalOffline(payload, documents);
+    return false;
+  }
+
+  try{
+    const p = await apiPost('/proposals', payload);
+    if(documents.length) await apiUpload(`/proposals/${p.id}/documents`, documents);
+    proposals.unshift(p);
+    window._selectedId = p.id;
+    showToast('\u2713 Proposal submitted successfully.');
+    setView('detail');
+  }catch(e){
+    // fetch() throws a bare TypeError (not a parsed {error:...} body) when
+    // the request never reached the server at all - treat that the same
+    // as being offline, rather than showing it as a validation error.
+    if(e instanceof TypeError){
+      await queueProposalOffline(payload, documents);
+      return false;
+    }
+    showToast('\u26A0 ' + (e.error || 'Could not submit proposal. Please try again.'));
+    if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
+  }
+  return false;
+}
+
+/* =====================================================================
+   OFFLINE FIELD-DATA CAPTURE
+   New Proposal submissions AND document uploads made with no connection
+   are queued in IndexedDB and pushed to the server automatically once
+   back online - the "mobile-responsive interface for field-level data
+   collection" the problem statement asks for. Two object stores:
+   'proposals' (pending proposal records, keyed by a temp localId) and
+   'documents' (queued file uploads, keyed by an autoIncrement id and
+   tagged with the proposal they belong to - which may itself still be a
+   pending localId until its proposal syncs, see rekeyOutboxDocuments).
+===================================================================== */
+const OUTBOX_DB_NAME = 'bhoomisetu-outbox';
+const OUTBOX_STORE = 'proposals';
+const DOCS_STORE = 'documents';
+
+function openOutboxDB(){
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(OUTBOX_DB_NAME, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains(OUTBOX_STORE)) db.createObjectStore(OUTBOX_STORE, { keyPath: 'localId' });
+      if(!db.objectStoreNames.contains(DOCS_STORE)) db.createObjectStore(DOCS_STORE, { keyPath: 'id', autoIncrement: true });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function queueOutboxProposal(payload, localId){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OUTBOX_STORE, 'readwrite');
+    tx.objectStore(OUTBOX_STORE).put({ localId, payload, createdAt: new Date().toISOString() });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getOutboxProposals(){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(OUTBOX_STORE, 'readonly').objectStore(OUTBOX_STORE).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function removeOutboxProposal(localId){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OUTBOX_STORE, 'readwrite');
+    tx.objectStore(OUTBOX_STORE).delete(localId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Converts a FileList into plain, structured-clone-safe records (File
+// objects themselves can't be reliably reopened after a page reload, but
+// their raw bytes as an ArrayBuffer store and restore fine).
+async function filesToRecords(files){
+  const records = [];
+  for(const file of files){
+    records.push({ name: file.name, type: file.type, data: await file.arrayBuffer() });
+  }
+  return records;
+}
+
+function recordsToFiles(records){
+  return records.map(r => new File([r.data], r.name, { type: r.type }));
+}
+
+async function queueOutboxDocuments(proposalKey, files){
+  if(!files || !files.length) return;
+  const records = await filesToRecords(files);
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DOCS_STORE, 'readwrite');
+    tx.objectStore(DOCS_STORE).add({ proposalKey, files: records, createdAt: new Date().toISOString() });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getAllOutboxDocuments(){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(DOCS_STORE, 'readonly').objectStore(DOCS_STORE).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function removeOutboxDocumentRecord(recordId){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DOCS_STORE, 'readwrite');
+    tx.objectStore(DOCS_STORE).delete(recordId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// After a pending proposal syncs and gets its real server id, any
+// documents that were queued against its temporary localId need to point
+// at that real id instead, so syncOutboxDocuments() can upload them to
+// the right place.
+async function rekeyOutboxDocuments(oldKey, newKey){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DOCS_STORE, 'readwrite');
+    const store = tx.objectStore(DOCS_STORE);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      for(const rec of req.result){
+        if(rec.proposalKey === oldKey){
+          rec.proposalKey = newKey;
+          store.put(rec);
+        }
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function queueProposalOffline(payload, documents){
+  const localId = 'local-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try{
+    await queueOutboxProposal(payload, localId);
+    if(documents && documents.length) await queueOutboxDocuments(localId, documents);
+  }catch(e){
+    showToast('\u26A0 Could not save offline \u2014 this browser may not support offline storage.');
+    return;
+  }
+  proposals.unshift({
+    ...payload, id: localId, stage: 0, date: new Date().toISOString().slice(0, 10),
+    days_in_stage: 0, at_risk: false, risk_threshold_days: 30,
+    risk_score: 0, risk_level: 'Low', risk_factors: [], risk_factor_codes: [], _pending: true,
+  });
+  updatePendingSyncBadge();
+  showToast(documents && documents.length
+    ? `\u2713 Saved offline with ${documents.length} document(s). All will sync automatically once you\u2019re back online.`
+    : '\u2713 Saved offline. Will submit automatically once you\u2019re back online.');
+  setView('proposals');
+}
+
+let syncingOutbox = false;
+async function syncOutbox(){
+  if(syncingOutbox || !navigator.onLine || !currentUser) return;
+  syncingOutbox = true;
+  try{
+    const pending = await getOutboxProposals();
+    for(const item of pending){
+      try{
+        const saved = await apiPost('/proposals', item.payload);
+        const idx = proposals.findIndex(p => p.id === item.localId);
+        if(idx !== -1) proposals[idx] = saved; else proposals.unshift(saved);
+        await removeOutboxProposal(item.localId);
+        await rekeyOutboxDocuments(item.localId, saved.id);
+        showToast(`\u2713 Synced queued proposal "${escapeHtml(saved.title)}"`);
+        if(view === 'proposals' || view === 'dashboard') render();
+      }catch(error){
+        // Still failing (offline again mid-sync, or the server rejected
+        // it) - leave it queued and stop; we'll retry the whole batch
+        // next time syncOutbox() runs.
+        break;
+      }
+    }
+    await syncOutboxDocuments();
+  } finally {
+    syncingOutbox = false;
+    updatePendingSyncBadge();
+  }
+}
+
+// Uploads every queued document batch whose proposal is now known to the
+// server (i.e. not still waiting on its own proposal to sync first - see
+// rekeyOutboxDocuments). Stops on the first failure so a genuine
+// mid-sync disconnect doesn't burn through retries; the next sync pass
+// picks up where this one left off.
+async function syncOutboxDocuments(){
+  let records;
+  try{ records = await getAllOutboxDocuments(); }catch(e){ return; }
+  for(const rec of records){
+    if(!navigator.onLine) break;
+    if(String(rec.proposalKey).startsWith('local-')) continue; // its own proposal hasn't synced yet
+    try{
+      const files = recordsToFiles(rec.files);
+      await apiUpload(`/proposals/${rec.proposalKey}/documents`, files);
+      await removeOutboxDocumentRecord(rec.id);
+      showToast(`\u2713 Synced ${rec.files.length} queued document(s)`);
+      if(view === 'detail' && window._selectedId === rec.proposalKey) loadDocuments(rec.proposalKey);
+    }catch(error){
+      break;
+    }
+  }
+}
+
+async function updatePendingSyncBadge(){
+  const el = document.getElementById('pendingSyncBadge');
+  if(!el) return;
+  try{
+    const [pendingProposals, pendingDocs] = await Promise.all([getOutboxProposals(), getAllOutboxDocuments()]);
+    const total = pendingProposals.length + pendingDocs.length;
+    el.style.display = total ? '' : 'none';
+    el.textContent = `\u23F3 ${total} pending sync`;
+  }catch(e){ el.style.display = 'none'; }
+}
+
+function updateOfflineBanner(){
+  const banner = document.getElementById('offlineBanner');
+  if(banner) banner.style.display = navigator.onLine ? 'none' : 'flex';
+}
+
+window.addEventListener('online', () => { updateOfflineBanner(); syncOutbox(); });
+window.addEventListener('offline', updateOfflineBanner);
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* offline support just won't be available */ });
+  });
+}
+
+/* =====================================================================
+   EVENTS
+===================================================================== */
+function attachHandlers(){
+  const fState = document.getElementById('fState');
+  const fStage = document.getElementById('fStage');
+  if(fState) fState.addEventListener('change', applyFilters);
+  if(fStage) fStage.addEventListener('change', applyFilters);
+}
+
+document.getElementById('mainnav').addEventListener('click', (e)=>{
+  const btn = e.target.closest('[data-view]');
+  if(!btn) return;
+  setView(btn.dataset.view);
+});
+document.getElementById('loginForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const button = e.target.querySelector('button[type="submit"]');
+  button.disabled = true;
+  document.getElementById('resendVerificationBtn').style.display = 'none';
+  try{
+    const user = await apiPost('/auth/login', {
+      username: document.getElementById('loginUser').value.trim(),
+      password: document.getElementById('loginPass').value,
+    });
+    currentUser = user;
+    role = user.role;
+    showApp();
+    await boot();
+  }catch(e){
+    showLoginScreen(e.error || 'Login failed. Check your username and password.');
+    if(e.unverified) document.getElementById('resendVerificationBtn').style.display = '';
+  }finally{
+    button.disabled = false;
+  }
+});
+document.getElementById('resendVerificationBtn').addEventListener('click', async ()=>{
+  const identifier = document.getElementById('loginUser').value.trim();
+  if(!identifier){ showToast('Enter your username first.'); return; }
+  try{
+    const res = await apiPost('/auth/resend-verification', { identifier });
+    showToast(res.verificationLink
+      ? 'Verification link (demo mode, no SMTP configured): ' + res.verificationLink
+      : 'Verification email sent \u2014 check your inbox.');
+  }catch(e){
+    showToast('\u26A0 ' + (e.error || 'Could not resend verification email.'));
+  }
+});
+document.getElementById('showRegisterBtn').addEventListener('click', ()=>{
+  document.getElementById('registerForm').reset();
+  document.getElementById('registerVerifyBox').style.display = 'none';
+  showRegisterScreen();
+});
+document.getElementById('showLoginBtn').addEventListener('click', ()=>{
+  showLoginScreen();
+});
+document.getElementById('registerForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const button = e.target.querySelector('button[type="submit"]');
+  const errorEl = document.getElementById('registerError');
+  const verifyBox = document.getElementById('registerVerifyBox');
+  errorEl.textContent = '';
+  verifyBox.style.display = 'none';
+  const name = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const phone = document.getElementById('regPhone').value.trim();
+  const username = document.getElementById('regUser').value.trim();
+  const password = document.getElementById('regPass').value;
+  const confirmPassword = document.getElementById('regConfirmPass').value;
+  if(password !== confirmPassword){
+    errorEl.textContent = 'Password and confirm password do not match.';
+    return;
+  }
+  button.disabled = true;
+  try{
+    const user = await apiPost('/auth/register', { name, email, phone, username, password, confirmPassword });
+    document.getElementById('loginUser').value = user.username;
+    if(user.verificationLink){
+      // Demo mode: no SMTP configured server-side, so the link is handed
+      // back directly instead of being emailed - show it right here so
+      // the signup -> verify -> login flow is still fully testable.
+      verifyBox.style.display = '';
+      verifyBox.innerHTML = `<strong>${t('login.demoVerifyTitle')}</strong><br>${t('login.demoVerifyHint')}<br><a href="${user.verificationLink}" target="_blank">${user.verificationLink}</a>`;
+    } else {
+      document.getElementById('registerForm').reset();
+      showLoginScreen('', t('login.verifyEmailSent'));
+    }
+  }catch(err){
+    errorEl.textContent = err.error || 'Could not create account. Please try again.';
+  }finally{
+    button.disabled = false;
+  }
+});
+document.getElementById('logoutBtn').addEventListener('click', async ()=>{
+  if(publicMode){
+    publicMode = false;
+    showLoginScreen();
+    return;
+  }
+  stopNotificationPolling();
+  await fetch('/api/auth/logout', {method:'POST'});
+  location.reload();
+});
+document.getElementById('notifBellBtn').addEventListener('click', (e)=>{
+  e.stopPropagation();
+  const panel = document.getElementById('notifPanel');
+  const opening = panel.style.display === 'none';
+  panel.style.display = opening ? 'block' : 'none';
+  if(opening) renderNotifList();
+});
+document.getElementById('notifMarkAllBtn').addEventListener('click', async ()=>{
+  try{
+    await apiPost('/notifications/read-all');
+    notifications = notifications.map(n => ({...n, read: true}));
+    renderNotifBadge();
+    renderNotifList();
+  }catch(e){ /* non-critical */ }
+});
+document.getElementById('notifList').addEventListener('click', async (e)=>{
+  const item = e.target.closest('.notif-item');
+  if(!item) return;
+  const id = item.dataset.id;
+  const proposalId = item.dataset.proposal;
+  const notif = notifications.find(n => String(n.id) === id);
+  if(notif && !notif.read){
+    try{ await apiPost(`/notifications/${id}/read`); }catch(e){ /* non-critical */ }
+    notif.read = true;
+    renderNotifBadge();
+    renderNotifList();
+  }
+  document.getElementById('notifPanel').style.display = 'none';
+  if(proposalId) goToProposal(proposalId);
+});
+document.addEventListener('click', (e)=>{
+  const panel = document.getElementById('notifPanel');
+  const bell = document.getElementById('notifBellBtn');
+  if(panel.style.display !== 'none' && !panel.contains(e.target) && !bell.contains(e.target)){
+    panel.style.display = 'none';
+  }
+});
+document.getElementById('publicViewBtn').addEventListener('click', ()=>{
+  enterPublicMode();
+});
+document.getElementById('navPublicMap').addEventListener('click', ()=>{
+  enterPublicMode('map');
+});
+document.getElementById('navCalculator').addEventListener('click', ()=>{
+  enterPublicMode('calculator');
+});
+
+/* =====================================================================
+   BOOT
+   Fetch the live proposal list from the backend before the first
+   render, since the app no longer ships any data of its own.
+===================================================================== */
+async function boot(){
+  const main = document.getElementById('main');
+  main.innerHTML = `<div style="padding:80px 20px;text-align:center;color:var(--muted);font-size:14px;">Loading BhoomiSetu data\u2026</div>`;
+  try{
+    proposals = await apiGet('/proposals');
+    render();
+  }catch(e){
+    main.innerHTML = `
+      <div style="padding:60px 20px;text-align:center;max-width:460px;margin:0 auto;">
+        <div style="font-size:15px;font-weight:700;color:var(--terra);margin-bottom:8px;">Can\u2019t reach the BhoomiSetu backend</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.6;">
+          Make sure the server is running (<code>node server.js</code> from the <code>backend</code> folder) and this page was opened from that server (e.g. http://localhost:3000), then reload.
+        </div>
+      </div>`;
+  }
+}
+
+(async ()=>{
+  updateOfflineBanner();
+  applyStaticTranslations();
+  handleAuthRedirectParams();
+  try{
+    await checkAuth();
+    await boot();
+  }catch{
+    showLoginScreen();
+  }
+})();
+
+// After a Google OAuth round-trip or a clicked email-verification link,
+// the server redirects back here with a query flag instead of JSON (both
+// are links a browser navigates to, not API calls) - this turns that
+// flag into a toast, then cleans the URL so refreshing doesn't re-show it.
+function handleAuthRedirectParams(){
+  const params = new URLSearchParams(window.location.search);
+  if(params.has('verified')){
+    showToast(params.get('verified') === '1' ? '\u2713 Email verified \u2014 you can now sign in.' : '\u26A0 That verification link is invalid or has expired.');
+    window.history.replaceState({}, '', window.location.pathname);
+  } else if(params.has('googleError')){
+    showToast('\u26A0 Google sign-in failed. Please try again.');
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+}
+</script>
+<script type="module">
+  // Purely cosmetic entrance animation for the public header and hero
+  // login/register screens - loaded from a CDN (same pattern as Leaflet
+  // above), so it needs internet access to load; if it fails to load or
+  // the person has "reduce motion" set, the page still works exactly the
+  // same, just without the fade/slide-in.
+  import { animate, stagger } from "https://cdn.jsdelivr.net/npm/motion@11/+esm";
+
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    animate('.util-bar, .main-header', { opacity: [0, 1], y: [-12, 0] }, { duration: 0.4, easing: 'ease-out' });
+    const animatedScreens = new WeakSet();
+    const animateScreen = screen => {
+      if (screen.style.display === 'none' || animatedScreens.has(screen)) return;
+      animatedScreens.add(screen);
+      animate(screen.querySelectorAll('.hero-text h1, .hero-text p'), { opacity: [0, 1], y: [16, 0] }, { delay: stagger(0.08), duration: 0.5, easing: 'ease-out' });
+      animate(screen.querySelector('.hero-card'), { opacity: [0, 1], scale: [0.96, 1] }, { delay: 0.3, duration: 0.45, easing: 'ease-out' });
+    };
+    document.querySelectorAll('.hero').forEach(animateScreen);
+    new MutationObserver(() => document.querySelectorAll('.hero').forEach(animateScreen)).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['style'] });
+  }
+</script>
+</body>
+</html>

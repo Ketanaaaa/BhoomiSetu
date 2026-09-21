@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+bhoomisetu.db
+*.db
+*.db-shm
+*.db-wal
+
+uploads/*
+!uploads/.gitkeep
