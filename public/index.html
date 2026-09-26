@@ -34,7 +34,7 @@
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     background:var(--bg); color:var(--ink);
-    display:flex; min-height:100vh;
+    min-height:100vh;
   }
   ::-webkit-scrollbar{width:8px;height:8px;}
   ::-webkit-scrollbar-thumb{background:#c7d4cd;border-radius:8px;}
@@ -85,8 +85,11 @@
   /* ---------- Login/register hero background ---------- */
   .hero{
     position:relative; min-height:calc(100vh - 92px); display:flex; align-items:center;
-    background:url('/images/hero-farmland.jpg') center/cover no-repeat;
-    background-attachment:fixed;
+    overflow:hidden; background:#0F2A1F;
+  }
+  .hero-video{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; z-index:0;
   }
   .hero-overlay{
     position:absolute; inset:0;
@@ -110,7 +113,6 @@
     width:100%; padding:0; border-top:0; border-radius:0; box-shadow:none; background:transparent;
   }
   @media (max-width:860px){
-    .hero{ background-attachment:scroll; }
     .hero-content{ grid-template-columns:1fr; gap:28px; padding:36px 20px; }
     .hero-text h1{ font-size:32px; }
   }
@@ -373,6 +375,9 @@
 </div>
 
 <section id="loginScreen" class="hero" style="display:none;">
+  <video class="hero-video" autoplay muted loop playsinline>
+    <source src="/videos/hero-bg.mp4" type="video/mp4">
+  </video>
   <div class="hero-overlay"></div>
   <div class="hero-content">
     <div class="hero-text">
@@ -385,7 +390,7 @@
       <div class="brand-name">BhoomiSetu</div>
       <div class="brand-tag" data-i18n="brand.tagline">National Land Acquisition &amp; Management Platform</div>
     </div>
-    <a href="/api/auth/google" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
+    <a href="/api/auth/google?intent=login" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
       <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.95 10.69A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.16.28-1.69V4.98H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.02l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.98l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
       <span data-i18n="login.continueWithGoogle">Continue with Google</span>
     </a>
@@ -410,6 +415,9 @@
 </section>
 
 <section id="registerScreen" class="hero" style="display:none;">
+  <video class="hero-video" autoplay muted loop playsinline>
+    <source src="/videos/hero-bg.mp4" type="video/mp4">
+  </video>
   <div class="hero-overlay"></div>
   <div class="hero-content">
     <div class="hero-text">
@@ -422,7 +430,7 @@
       <div class="brand-name">BhoomiSetu</div>
       <div class="brand-tag" data-i18n="login.createTitle">Create your account</div>
     </div>
-    <a href="/api/auth/google" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
+    <a href="/api/auth/google?intent=register" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
       <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.95 10.69A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.16.28-1.69V4.98H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.02l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.98l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
       <span data-i18n="login.continueWithGoogle">Continue with Google</span>
     </a>
@@ -2890,12 +2898,12 @@ async function boot(){
 (async ()=>{
   updateOfflineBanner();
   applyStaticTranslations();
-  handleAuthRedirectParams();
+  const alreadyOnAScreen = handleAuthRedirectParams();
   try{
     await checkAuth();
     await boot();
   }catch{
-    showLoginScreen();
+    if(!alreadyOnAScreen) showLoginScreen();
   }
 })();
 
@@ -2903,15 +2911,28 @@ async function boot(){
 // the server redirects back here with a query flag instead of JSON (both
 // are links a browser navigates to, not API calls) - this turns that
 // flag into a toast, then cleans the URL so refreshing doesn't re-show it.
+// Returns true if it already picked a screen to show (so the boot IIFE
+// below doesn't override that choice with the default login screen).
 function handleAuthRedirectParams(){
   const params = new URLSearchParams(window.location.search);
+  let handledScreen = false;
   if(params.has('verified')){
     showToast(params.get('verified') === '1' ? '\u2713 Email verified \u2014 you can now sign in.' : '\u26A0 That verification link is invalid or has expired.');
-    window.history.replaceState({}, '', window.location.pathname);
+  } else if(params.get('googleError') === 'noaccount'){
+    // Login-screen Google button found no matching account - this never
+    // creates one (see findGoogleUserForLogin server-side), so send the
+    // person to sign up, where the Google button *is* allowed to create
+    // an account.
+    showRegisterScreen();
+    showToast('\u26A0 You don\u2019t have an account yet with that Google email. Create one below \u2014 you can still use "Continue with Google".');
+    handledScreen = true;
   } else if(params.has('googleError')){
     showToast('\u26A0 Google sign-in failed. Please try again.');
+  }
+  if(params.has('verified') || params.has('googleError')){
     window.history.replaceState({}, '', window.location.pathname);
   }
+  return handledScreen;
 }
 </script>
 <script type="module">

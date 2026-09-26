@@ -36,6 +36,13 @@ SQLite database. To use a different port: `PORT=4000 node server.js`.
 below) the server still runs fine and email verification falls back to a
 "demo mode" link shown directly in the UI instead of an email.
 
+> **If the page looks out of date after an update** (old login screen,
+> missing features): this app registers a service worker for offline
+> support, which can keep serving a previously cached copy of the page.
+> Hard-refresh (Ctrl+Shift+R / Cmd+Shift+R), or open DevTools → Application
+> → Service Workers → Unregister, then reload. This should only ever be
+> needed once after updating the files on disk.
+
 The National Map and the new-proposal location picker use real
 **Leaflet.js + OpenStreetMap tiles**, so they need internet access to load
 map imagery. Google sign-in and real email sending also need internet
@@ -67,11 +74,16 @@ auto-verified since Google already verified the address.
 
 ### Signing in with Google
 
-Click **"Continue with Google"** on the login or register screen. If an
-email that signs in with Google matches an existing locally-registered
-account's email, they're automatically linked into **one account** — you
-can log in with either method afterward. A brand-new Google sign-in
-creates a `citizen`-role account, same as self-registration.
+The **login screen's** "Continue with Google" only signs in to an
+**existing** account — it never creates one. If the Google account's email
+matches an existing locally-registered account, they're linked into one
+account automatically (log in with either method afterward). If no
+account matches, the person is sent to the register screen with a clear
+"you don't have an account yet" message instead of silently creating one.
+
+The **register screen's** "Continue with Google" is the only Google flow
+allowed to create an account — a brand-new Google sign-in there creates a
+`citizen`-role account, same as filling in the sign-up form by hand.
 
 This needs a Google Cloud OAuth client, which is free but takes a few
 minutes to set up:
@@ -199,7 +211,7 @@ state's data drops in the same way.
 | POST | `/api/auth/register` | — | `{name, email, phone, username, password, confirmPassword}` | Create a real, persistent account (role `citizen`, read-only); sends/returns a verification link. Rate-limited: 5/15min per IP (`429` past that) |
 | GET | `/api/auth/verify` | — | `?token=` | Click-through link from the verification email; redirects to `/?verified=1\|0` |
 | POST | `/api/auth/resend-verification` | — | `{identifier}` | Re-issue a verification link for username or email |
-| GET | `/api/auth/google` | — | — | Redirects to Google's OAuth consent screen |
+| GET | `/api/auth/google` | — | `?intent=login\|register` | Redirects to Google's OAuth consent screen. `login` (default) only signs in to an existing account; `register` creates one if needed |
 | GET | `/api/auth/google/callback` | — | `?code=&state=` | Google redirects here; links/creates the account and starts a session |
 | POST | `/api/auth/login` | — | `{username, password}` | Log in, sets session cookie (blocked with 403 if email isn't verified yet). Rate-limited: 10/15min per IP (`429` past that) |
 | POST | `/api/auth/logout` | session | — | Clear session |

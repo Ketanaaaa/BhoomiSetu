@@ -525,12 +525,14 @@ function makeUser({ id, username, password, role, name }) {
 }
 
 // Google account linking (this is the "if the email matches, both logins
-// point to the same account" behaviour): matched in order by google_id
-// first (fastest path once linked), then by email (links a Google login
+// point to the same account" behaviour): matched by google_id first
+// (fastest path once linked), then by email - which links a Google login
 // to an existing locally-registered account with the same address,
-// marking it verified and provider 'both'), and only creates a brand new
-// citizen account if neither matches.
-function findOrCreateGoogleUser({ googleId, email, name }) {
+// marking it verified and provider 'both'. Returns null if neither
+// matches (the caller decides what that means - see the two functions
+// below, which is why linking is factored out here rather than baked
+// into "create if missing").
+function linkGoogleToExistingUser({ googleId, email }) {
   let user = db.prepare('SELECT * FROM users WHERE google_id = ?').get(googleId);
   if (user) return user;
 
@@ -540,6 +542,16 @@ function findOrCreateGoogleUser({ googleId, email, name }) {
     db.prepare('UPDATE users SET google_id = ?, auth_provider = ?, email_verified = 1 WHERE id = ?').run(googleId, provider, user.id);
     return db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
   }
+  return null;
+}
+
+// Used by the register-screen "Continue with Google": links to an
+// existing account with the same email if one exists, otherwise creates
+// a brand-new citizen account. This is the only Google flow allowed to
+// create an account.
+function findOrCreateGoogleUser({ googleId, email, name }) {
+  const linked = linkGoogleToExistingUser({ googleId, email });
+  if (linked) return linked;
 
   const id = 'u_' + crypto.randomBytes(12).toString('hex');
   const usernameBase = (email.split('@')[0] || 'user').replace(/[^A-Za-z0-9_]/g, '').slice(0, 20) || 'user';
@@ -552,6 +564,15 @@ function findOrCreateGoogleUser({ googleId, email, name }) {
   `).run(newUser.id, newUser.username, newUser.passwordHash, newUser.salt, newUser.role, newUser.name, email, googleId);
   logStmt.run(new Date().toISOString(), newUser.id, newUser.username, newUser.role, 'register', '', 'Account created via Google sign-in', JSON.stringify({ username: newUser.username }));
   return db.prepare('SELECT * FROM users WHERE id = ?').get(newUser.id);
+}
+
+// Used by the login-screen "Continue with Google": only ever links to an
+// existing account (by google_id, or by email if that account was
+// created locally and this is its first Google sign-in) - never creates
+// one. Returns null if no account exists yet, so the caller can send the
+// person to sign up instead.
+function findGoogleUserForLogin({ googleId, email }) {
+  return linkGoogleToExistingUser({ googleId, email });
 }
 
 function seedUsersIfEmpty() {
@@ -1249,16 +1270,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { id: user.id, username: user.username, role: user.role, name: user.name });
     }
 
-    // GET /api/auth/google -> redirects to Google's OAuth consent screen.
-    // A random `state` value is set as a short-lived HttpOnly cookie and
-    // echoed back by Google, so the callback below can confirm this
-    // browser is the one that started the flow (CSRF protection).
+    // GET /api/auth/google?intent=login|register -> redirects to Google's
+    // OAuth consent screen. `intent` controls what the callback does with
+    // an unrecognized Google account: 'login' (the default, used by the
+    // login screen's button) never creates an account - if no existing
+    // account matches, the person is sent back to sign up instead.
+    // 'register' (the register screen's button) creates one if needed.
+    // A random nonce is set as a short-lived HttpOnly cookie and echoed
+    // back by Google inside `state` (CSRF protection); `intent` rides
+    // along in that same state string so the callback knows which mode
+    // to use without needing its own separate cookie.
     if (url === '/api/auth/google' && req.method === 'GET') {
       if (!GOOGLE_OAUTH_CONFIGURED) {
         return send(res, 503, { error: 'Google sign-in is not configured on this server. See README.md for setup steps.' });
       }
-      const state = crypto.randomBytes(16).toString('hex');
-      res.setHeader('Set-Cookie', `bhoomisetu_oauth_state=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=600`);
+      const intent = query(req).intent === 'register' ? 'register' : 'login';
+      const nonce = crypto.randomBytes(16).toString('hex');
+      res.setHeader('Set-Cookie', `bhoomisetu_oauth_state=${nonce}; HttpOnly; Path=/; SameSite=Lax; Max-Age=600`);
       const params = new URLSearchParams({
         client_id: GOOGLE_CLIENT_ID,
         redirect_uri: GOOGLE_REDIRECT_URI,
@@ -1266,7 +1294,7 @@ const server = http.createServer(async (req, res) => {
         scope: 'openid email profile',
         access_type: 'online',
         prompt: 'select_account',
-        state,
+        state: `${nonce}.${intent}`,
       });
       res.writeHead(302, { Location: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` });
       return res.end();
@@ -1274,16 +1302,18 @@ const server = http.createServer(async (req, res) => {
 
     // GET /api/auth/google/callback -> Google redirects here after the
     // person approves (or denies) access. Exchanges the one-time `code`
-    // for tokens, fetches the person's Google profile, links or creates
-    // the local account (see findOrCreateGoogleUser), and starts a normal
-    // session - from here on a Google-signed-in user is indistinguishable
-    // from a password one.
+    // for tokens, fetches the person's Google profile, then either links
+    // it to an existing account or (register intent only) creates one -
+    // see findGoogleUserForLogin / findOrCreateGoogleUser - and starts a
+    // normal session; from here on a Google-signed-in user is
+    // indistinguishable from a password one.
     if (url === '/api/auth/google/callback' && req.method === 'GET') {
       const q = query(req);
       const cookieState = parseCookies(req).bhoomisetu_oauth_state;
       res.setHeader('Set-Cookie', 'bhoomisetu_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
 
-      if (!GOOGLE_OAUTH_CONFIGURED || !q.code || !q.state || q.state !== cookieState) {
+      const [returnedNonce, intent] = (q.state || '').split('.');
+      if (!GOOGLE_OAUTH_CONFIGURED || !q.code || !returnedNonce || returnedNonce !== cookieState) {
         res.writeHead(302, { Location: '/?googleError=1' });
         return res.end();
       }
@@ -1309,7 +1339,20 @@ const server = http.createServer(async (req, res) => {
         if (!profileRes.ok || !profile.email) throw new Error('Could not fetch Google profile');
         if (!profile.email_verified) throw new Error('Google email is not verified');
 
-        const user = findOrCreateGoogleUser({ googleId: profile.sub, email: profile.email.toLowerCase(), name: profile.name || profile.email.split('@')[0] });
+        const googleId = profile.sub;
+        const email = profile.email.toLowerCase();
+        const user = intent === 'register'
+          ? findOrCreateGoogleUser({ googleId, email, name: profile.name || email.split('@')[0] })
+          : findGoogleUserForLogin({ googleId, email });
+
+        if (!user) {
+          // Login intent, no matching account: don't create one - send
+          // the person to sign up instead, with a clear reason the
+          // frontend can show ("You don't have an account yet").
+          res.writeHead(302, { Location: '/?googleError=noaccount' });
+          return res.end();
+        }
+
         const sessionId = createSession(user.id);
         res.setHeader('Set-Cookie', [
           'bhoomisetu_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0',
