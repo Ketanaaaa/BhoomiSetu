@@ -28,13 +28,39 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
+const aiService = require('./ai-service.js');
 
 const PORT = process.env.PORT || 3000;
-const DB_PATH = path.join(__dirname, 'bhoomisetu.db');
+// DATA_DIR lets a host point the database and uploads at a persistent disk
+// (on Render, a mounted Disk). Without it everything lives next to the code,
+// which on most PaaS filesystems is wiped on every deploy/restart.
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : __dirname;
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB_PATH = path.join(DATA_DIR, 'bhoomisetu.db');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_UPLOAD_BODY = 12 * 1024 * 1024;
+
+// Render (and most PaaS) terminate TLS at their edge and forward plain
+// HTTP internally - the app itself never needs to speak HTTPS. We only
+// need to know whether *this deployment* is public/production, so
+// cookies can be marked Secure (browsers then refuse to send them over
+// plain HTTP, which matters once there's a real internet-facing URL).
+// Locally (NODE_ENV unset), Secure is left off so http://localhost still
+// works in a browser that won't treat localhost as a secure context.
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+// "Reset demo data" deletes everything. It stays available for local demos
+// (NODE_ENV unset) but is OFF in production unless explicitly enabled.
+const DEMO_RESET_ENABLED = process.env.ALLOW_DEMO_RESET ? process.env.ALLOW_DEMO_RESET === 'true' : !IS_PRODUCTION;
+
+// Centralizes cookie flags so every Set-Cookie header (session, OAuth
+// state) gets the same HttpOnly/SameSite/Secure treatment instead of six
+// hand-typed copies drifting out of sync.
+function cookieString(name, value, maxAgeSeconds) {
+  const secure = IS_PRODUCTION ? '; Secure' : '';
+  return `${name}=${value}; HttpOnly; Path=/; SameSite=Lax${secure}; Max-Age=${maxAgeSeconds}`;
+}
 
 /* =====================================================================
    GOOGLE OAUTH + EMAIL CONFIG
@@ -96,6 +122,22 @@ const ALLOWED_UPLOADS = new Map([
   ['image/jpeg', '.jpg'],
 ]);
 
+// The client-declared Content-Type on a multipart part is just a string
+// it typed in - trusting it alone lets someone upload a renamed .html/.js
+// file labelled "application/pdf" (MIME spoofing). This checks the
+// file's actual leading bytes against the declared type, closing that
+// gap without a new dependency.
+const FILE_SIGNATURES = {
+  'application/pdf': [Buffer.from('25504446', 'hex')],           // %PDF
+  'image/png': [Buffer.from('89504e470d0a1a0a', 'hex')],          // \x89PNG\r\n\x1a\n
+  'image/jpeg': [Buffer.from('ffd8ff', 'hex')],                   // JPEG SOI marker
+};
+function matchesFileSignature(mimeType, data) {
+  const signatures = FILE_SIGNATURES[mimeType];
+  if (!signatures) return false;
+  return signatures.some(sig => data.length >= sig.length && data.subarray(0, sig.length).equals(sig));
+}
+
 // Simple in-memory sliding-window rate limiter for the login/register
 // endpoints, keyed by client IP + action. No external store needed for a
 // single-process deployment; the bucket map is pruned opportunistically
@@ -105,9 +147,22 @@ const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_RATE_LIMITS = { login: 10, register: 5 };
 const authRateLimitBuckets = new Map();
 
+// X-Forwarded-For is client-controlled except for the entries our own proxy
+// appended, so taking its FIRST value lets anyone dodge the login limiter by
+// sending a made-up header. TRUST_PROXY_HOPS = how many proxies sit in front
+// of this server (Render's edge = 1; locally 0). We count that many entries
+// from the RIGHT, which is the part a client cannot forge.
+const TRUST_PROXY_HOPS = process.env.TRUST_PROXY_HOPS !== undefined && process.env.TRUST_PROXY_HOPS !== ''
+  ? Math.max(0, parseInt(process.env.TRUST_PROXY_HOPS, 10) || 0)
+  : (IS_PRODUCTION ? 1 : 0);
 function getClientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
-  return (forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress) || 'unknown';
+  if (TRUST_PROXY_HOPS > 0 && forwarded) {
+    const parts = String(forwarded).split(',').map(x => x.trim()).filter(Boolean);
+    const ip = parts[Math.max(0, parts.length - TRUST_PROXY_HOPS)];
+    if (ip) return ip;
+  }
+  return req.socket.remoteAddress || 'unknown';
 }
 
 // Returns 0 if the request is within its limit (and records this attempt),
@@ -193,7 +248,26 @@ db.exec(`
   if (!existingColumns.includes('sia_status')) {
     db.exec("ALTER TABLE proposals ADD COLUMN sia_status TEXT NOT NULL DEFAULT 'Not Started'");
   }
+  // GIS / land-record identifiers (WORK 10). All optional free text: this
+  // prototype does NOT validate them against any land-records system, so
+  // they are labelled as officer-entered until a government dataset is
+  // imported. data_source says where the row came from:
+  //   'demo'        - seeded illustrative data (every pre-existing row)
+  //   'officer'     - typed in by a District Officer in this app (unverified)
+  //   'govt_import' - loaded from an admin-supplied government dataset
+  // Existing databases keep working: old rows become 'demo'.
+  if (!existingColumns.includes('parcel_id')) db.exec("ALTER TABLE proposals ADD COLUMN parcel_id TEXT NOT NULL DEFAULT ''");
+  if (!existingColumns.includes('survey_number')) db.exec("ALTER TABLE proposals ADD COLUMN survey_number TEXT NOT NULL DEFAULT ''");
+  if (!existingColumns.includes('tehsil')) db.exec("ALTER TABLE proposals ADD COLUMN tehsil TEXT NOT NULL DEFAULT ''");
+  if (!existingColumns.includes('data_source')) db.exec("ALTER TABLE proposals ADD COLUMN data_source TEXT NOT NULL DEFAULT 'demo'");
+  if (!existingColumns.includes('data_source_note')) db.exec("ALTER TABLE proposals ADD COLUMN data_source_note TEXT NOT NULL DEFAULT ''");
+  // Idempotency key for offline-queued submissions (WORK 16): the browser
+  // sends the same clientRef on every retry, so a request that succeeded
+  // but whose response was lost can never create a second proposal.
+  if (!existingColumns.includes('client_ref')) db.exec('ALTER TABLE proposals ADD COLUMN client_ref TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_proposals_client_ref ON proposals(client_ref) WHERE client_ref IS NOT NULL');
 }
+const DATA_SOURCES = ['demo', 'officer', 'govt_import'];
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -283,7 +357,8 @@ db.exec(`
     uploaded_by   TEXT NOT NULL,
     uploaded_at   TEXT NOT NULL,
     version       INTEGER NOT NULL DEFAULT 1,
-    is_current    INTEGER NOT NULL DEFAULT 1
+    is_current    INTEGER NOT NULL DEFAULT 1,
+    client_ref    TEXT
   );
 `);
 
@@ -296,7 +371,12 @@ db.exec(`
   if (!docColumns.includes('is_current')) {
     db.exec("ALTER TABLE documents ADD COLUMN is_current INTEGER NOT NULL DEFAULT 1");
   }
+  if (!docColumns.includes('client_ref')) {
+    db.exec('ALTER TABLE documents ADD COLUMN client_ref TEXT');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_documents_client_ref ON documents(client_ref) WHERE client_ref IS NOT NULL');
 }
+const uploadsInFlight = new Set(); // client refs currently being processed (guards parallel retries)
 
 // Notifications: role-broadcast or user-targeted alerts, with per-user read
 // tracking in a separate table (since a broadcast to "every district
@@ -381,6 +461,65 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 `);
+
+// AI Proposal Auditor: one row per "Run AI Proposal Assessment" click.
+// raw_result holds the full validated JSON the model returned (no
+// secrets ever land here - see ai-service.js's redaction of what's sent
+// TO the model in the first place). Findings are stored as their own
+// rows (not nested JSON) specifically so an officer's review action on
+// one finding is a normal, indexable row update - not a JSON-blob edit.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS ai_assessments (
+    id             TEXT PRIMARY KEY,
+    proposal_id    TEXT NOT NULL,
+    requested_by   TEXT NOT NULL,
+    provider       TEXT NOT NULL,
+    model          TEXT,
+    status         TEXT NOT NULL,
+    overall_status TEXT,
+    summary        TEXT,
+    confidence     REAL,
+    raw_result     TEXT,
+    error_reason   TEXT,
+    documents_used TEXT,
+    created_at     TEXT NOT NULL
+  );
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS ai_findings (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    assessment_id   TEXT NOT NULL,
+    proposal_id     TEXT NOT NULL,
+    category        TEXT NOT NULL,
+    severity        TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    explanation     TEXT NOT NULL,
+    evidence        TEXT,
+    recommendation  TEXT,
+    status          TEXT NOT NULL DEFAULT 'OPEN',
+    officer_comment TEXT,
+    reviewed_by     TEXT,
+    reviewed_at     TEXT,
+    created_at      TEXT NOT NULL
+  );
+`);
+
+// Indexes for the foreign-key-shaped lookups this app actually does
+// (everything is "give me all X for this proposal_id" or "for this
+// user_id") - SQLite doesn't create these automatically for plain TEXT
+// columns the way it does for declared FOREIGN KEY/PRIMARY KEY columns.
+db.exec('CREATE INDEX IF NOT EXISTS idx_documents_proposal ON documents(proposal_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_objections_proposal ON objections(proposal_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_role ON notifications(audience_role)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_audit_log_proposal ON audit_log(proposal_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_ai_assessments_proposal ON ai_assessments(proposal_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_ai_findings_assessment ON ai_findings(assessment_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_ai_findings_proposal ON ai_findings(proposal_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp ON audit_log(timestamp)');
+db.exec("CREATE INDEX IF NOT EXISTS idx_ai_assessments_latest ON ai_assessments(proposal_id, status, created_at)");
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -515,6 +654,280 @@ function findRelatedPrecedents(proposal, objections) {
     .map(x => x.prec);
 }
 
+// WORK 9 — duplicate/similar proposal detection. Rule-based (not AI) on
+// purpose: this only needs to compare a handful of structured fields, so
+// a trained model would be overkill and less explainable than "these two
+// are 1.2km apart with overlapping titles." Flags for human review -
+// never auto-rejects. The AI assessment (ai-service.js) also receives
+// this same list, so the model's "duplicate" findings cite the same
+// candidates rather than inventing its own.
+const EARTH_RADIUS_KM = 6371;
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = deg => deg * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const STOPWORDS = new Set(['the', 'a', 'an', 'of', 'for', 'and', 'to', 'in', 'on', 'at', 'phase', 'project', 'proposal']);
+function titleWords(title) {
+  return new Set(
+    title.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOPWORDS.has(w))
+  );
+}
+function titleSimilarity(a, b) {
+  const wordsA = titleWords(a), wordsB = titleWords(b);
+  if (!wordsA.size || !wordsB.size) return 0;
+  let shared = 0;
+  for (const w of wordsA) if (wordsB.has(w)) shared++;
+  return shared / Math.min(wordsA.size, wordsB.size); // overlap coefficient, not Jaccard - a short title fully contained in a long one still counts as a strong match
+}
+
+// Returns candidates sorted by how similar they are, each tagged with
+// *why* (distance and/or title overlap) - this is what both the GIS
+// panel and the AI prompt's duplicate-detection context use.
+function findSimilarProposals(target, { excludeId = null, limit = 5 } = {}) {
+  const all = getAll().filter(p => p.id !== (excludeId ?? target.id));
+  const candidates = [];
+  for (const p of all) {
+    const distanceKm = Number.isFinite(target.lat) && Number.isFinite(target.lng) && Number.isFinite(p.lat) && Number.isFinite(p.lng)
+      ? haversineKm(target.lat, target.lng, p.lat, p.lng) : null;
+    const titleScore = titleSimilarity(target.title, p.title);
+    const sameDistrict = p.district && target.district && p.district.toLowerCase() === target.district.toLowerCase();
+    const closeBy = distanceKm !== null && distanceKm <= 5;
+    const similarTitle = titleScore >= 0.4;
+    if (!(closeBy || (sameDistrict && similarTitle))) continue;
+    candidates.push({
+      id: p.id, title: p.title, district: p.district, state: p.state, purpose: p.purpose,
+      distance_km: distanceKm !== null ? Math.round(distanceKm * 10) / 10 : null,
+      title_similarity: Math.round(titleScore * 100) / 100,
+      same_district: !!sameDistrict,
+    });
+  }
+  candidates.sort((a, b) => (b.title_similarity - a.title_similarity) || ((a.distance_km ?? 999) - (b.distance_km ?? 999)));
+  return candidates.slice(0, limit);
+}
+
+/* ---------------------------------------------------------------
+   AI ASSESSMENT HELPERS (used by the /api/*ai* routes below)
+--------------------------------------------------------------- */
+const aiRunsInFlight = new Set();
+const AI_MAX_DOCS = 6;                       // mirrors ai-service.js MAX_DOCUMENTS_PER_ASSESSMENT
+const AI_MAX_TOTAL_BYTES = 18 * 1024 * 1024; // keep the inline request under Gemini's ~20MB cap
+const AI_REVIEW_ACTIONS = { accept: 'ACCEPTED', dismiss: 'DISMISSED', resolve: 'RESOLVED', reopen: 'OPEN' };
+const SEVERITY_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+
+function parseJsonSafe(text, fallback = null) {
+  try { return text ? JSON.parse(text) : fallback; } catch { return fallback; }
+}
+
+function listAssessments(proposalId) {
+  const rows = db.prepare('SELECT id, requested_by, provider, model, status, overall_status, summary, confidence, error_reason, created_at FROM ai_assessments WHERE proposal_id = ? ORDER BY created_at DESC').all(proposalId);
+  const counts = db.prepare(`SELECT assessment_id, COUNT(*) AS total, SUM(status = 'OPEN') AS open FROM ai_findings WHERE proposal_id = ? GROUP BY assessment_id`).all(proposalId);
+  const byId = new Map(counts.map(c => [c.assessment_id, c]));
+  return rows.map(r => ({ ...r, findings_total: byId.get(r.id)?.total ?? 0, findings_open: byId.get(r.id)?.open ?? 0 }));
+}
+
+function getAssessment(id) {
+  const a = db.prepare('SELECT * FROM ai_assessments WHERE id = ?').get(id);
+  if (!a) return null;
+  const findings = db.prepare('SELECT * FROM ai_findings WHERE assessment_id = ?').all(id)
+    .sort((x, y) => (SEVERITY_ORDER[x.severity] ?? 9) - (SEVERITY_ORDER[y.severity] ?? 9) || x.id - y.id);
+  const raw = parseJsonSafe(a.raw_result, null);
+  const { raw_result, documents_used, ...rest } = a;
+  return {
+    ...rest,
+    documents_used: parseJsonSafe(documents_used, []),
+    completeness: raw?.completeness ?? [],
+    financial_analysis: raw?.financial_analysis ?? null,
+    compliance_analysis: raw?.compliance_analysis ?? null,
+    gis_analysis: raw?.gis_analysis ?? null,
+    findings,
+  };
+}
+
+/* ---------------------------------------------------------------
+   GOVERNMENT DATA IMPORT (WORK 11) - admin only
+   Accepts CSV or GeoJSON text, validates every row, and either previews
+   (dry run) or inserts valid rows as data_source='govt_import'. Existing
+   proposals are NEVER overwritten: a row whose parcel_id already exists
+   in the same state+district is skipped as a duplicate.
+--------------------------------------------------------------- */
+const IMPORT_MAX_ROWS = 2000;
+const importPurposes = () => new Set(Object.keys(PURPOSE_DELAY_FACTOR)); // lazy: the table is defined later in the file
+
+// Minimal RFC 4180 parser: quoted fields, escaped quotes, CRLF/LF, newlines
+// inside quotes. Returns an array of string arrays.
+function parseCsvText(text) {
+  const rows = []; let row = []; let field = ''; let inQ = false;
+  const src = String(text).replace(/^\uFEFF/, '');
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (inQ) {
+      if (c === '"') { if (src[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && src[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.some(f => f.trim() !== '')) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  if (inQ) throw new Error('CSV has an unterminated quoted field.');
+  row.push(field);
+  if (row.some(f => f.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+// Approximate polygon position: mean of the outer ring's vertices. This is
+// NOT a true centroid and not survey-grade - it is recorded as approximate.
+function geometryToPoint(g) {
+  if (!g || typeof g !== 'object') return null;
+  if (g.type === 'Point' && Array.isArray(g.coordinates)) return { lng: Number(g.coordinates[0]), lat: Number(g.coordinates[1]), approx: false };
+  let ring = null;
+  if (g.type === 'Polygon') ring = g.coordinates && g.coordinates[0];
+  else if (g.type === 'MultiPolygon') ring = g.coordinates && g.coordinates[0] && g.coordinates[0][0];
+  if (!Array.isArray(ring) || !ring.length) return null;
+  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+  let sx = 0, sy = 0;
+  for (const c of pts) { sx += Number(c[0]); sy += Number(c[1]); }
+  return { lng: sx / pts.length, lat: sy / pts.length, approx: true };
+}
+
+// Turns file text into [{ line, raw }] where raw has the canonical keys.
+function parseImportText(format, content) {
+  if (typeof content !== 'string' || !content.trim()) throw new Error('The file is empty.');
+  if (format === 'geojson') {
+    let gj; try { gj = JSON.parse(content); } catch { throw new Error('GeoJSON could not be parsed.'); }
+    const feats = gj && gj.type === 'FeatureCollection' && Array.isArray(gj.features) ? gj.features : (gj && gj.type === 'Feature' ? [gj] : null);
+    if (!feats) throw new Error('GeoJSON must be a FeatureCollection or a Feature.');
+    return feats.map((f, i) => {
+      const props = (f && f.properties) || {};
+      const pt = geometryToPoint(f && f.geometry);
+      return { line: i + 1, raw: { ...props, lat: pt ? pt.lat : undefined, lng: pt ? pt.lng : undefined }, approx: !!(pt && pt.approx), noGeom: !pt };
+    });
+  }
+  const table = parseCsvText(content);
+  if (table.length < 2) throw new Error('CSV needs a header row and at least one data row.');
+  const header = table[0].map(h => h.trim().toLowerCase());
+  return table.slice(1).map((cells, i) => {
+    const raw = {};
+    header.forEach((h, j) => { if (h) raw[h] = (cells[j] || '').trim(); });
+    return { line: i + 2, raw };
+  });
+}
+
+function normalizeImportRow(entry) {
+  const r = entry.raw; const errors = [];
+  const str = k => (r[k] === undefined || r[k] === null ? '' : String(r[k]).trim());
+  const body = {
+    title: str('title'), purpose: str('purpose'), state: str('state'), district: str('district'),
+    area: str('area'), families: str('families'), comp: str('comp'),
+    lat: r.lat === undefined ? '' : r.lat, lng: r.lng === undefined ? '' : r.lng,
+    parcelId: str('parcel_id'), surveyNumber: str('survey_number'), tehsil: str('tehsil'),
+  };
+  if (entry.noGeom) errors.push('feature has no usable geometry');
+  if (body.lat === '' || body.lng === '') { if (!entry.noGeom) errors.push('lat/lng missing'); }
+  errors.push(...validateProposal(body).filter(e => !(entry.noGeom && e.includes('lat/lng'))));
+  const okPurposes = importPurposes();
+  if (body.purpose && !okPurposes.has(body.purpose)) errors.push(`purpose must be one of: ${[...okPurposes].join(', ')}`);
+  if (body.title.length > 200) errors.push('title is too long (max 200)');
+  const acq = str('acquisition_type');
+  if (acq && !ACQUISITION_TYPES.includes(acq)) errors.push(`acquisition_type must be one of: ${ACQUISITION_TYPES.join(', ')}`);
+  const unique = [...new Set(errors)];
+  return {
+    errors: unique,
+    value: unique.length ? null : {
+      title: body.title, purpose: body.purpose, state: body.state, district: body.district,
+      area: Number(body.area), families: Number(body.families) || 0, comp: Number(body.comp) || 0,
+      lat: Number(body.lat), lng: Number(body.lng),
+      parcel_id: body.parcelId, survey_number: body.surveyNumber, tehsil: body.tehsil,
+      acquisition_type: acq || 'Government', approx: !!entry.approx,
+    },
+  };
+}
+
+function runImport({ format, content, sourceNote, dryRun, user }) {
+  const entries = parseImportText(format, content);
+  if (entries.length > IMPORT_MAX_ROWS) throw new Error(`Too many rows (${entries.length}); the limit is ${IMPORT_MAX_ROWS} per import.`);
+  const existingKeys = new Set(db.prepare("SELECT state, district, parcel_id FROM proposals WHERE parcel_id <> ''").all().map(r => `${r.state}|${r.district}|${r.parcel_id}`.toLowerCase()));
+  const seen = new Set(); const rejected = []; const duplicates = []; const toInsert = [];
+  for (const e of entries) {
+    const { errors, value } = normalizeImportRow(e);
+    if (errors.length) { rejected.push({ row: e.line, errors }); continue; }
+    if (value.parcel_id) {
+      const key = `${value.state}|${value.district}|${value.parcel_id}`.toLowerCase();
+      if (existingKeys.has(key) || seen.has(key)) { duplicates.push({ row: e.line, parcel_id: value.parcel_id }); continue; }
+      seen.add(key);
+    }
+    toInsert.push({ line: e.line, value });
+  }
+  const result = { dry_run: !!dryRun, total_rows: entries.length, valid_rows: toInsert.length, rejected, duplicates, inserted: 0,
+    approximate_positions: toInsert.filter(x => x.value.approx).length,
+    preview: toInsert.slice(0, 5).map(x => ({ row: x.line, title: x.value.title, state: x.value.state, district: x.value.district, parcel_id: x.value.parcel_id })) };
+  if (dryRun || !toInsert.length) return result;
+
+  const note = (sourceNote || '').trim().slice(0, 200);
+  const today = new Date().toISOString().slice(0, 10);
+  const ins = db.prepare(`INSERT INTO proposals (id,title,purpose,state,district,area,families,comp,lat,lng,stage,date,stage_updated_at,acquisition_type,consent_percentage,sia_status,parcel_id,survey_number,tehsil,data_source,data_source_note)
+                          VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,?,0,'Not Started',?,?,?,'govt_import',?)`);
+  db.exec('BEGIN');
+  try {
+    for (const { value: v } of toInsert) {
+      const rowNote = (note + (v.approx ? ' [position approximated from polygon]' : '')).trim();
+      ins.run('g' + crypto.randomUUID().replace(/-/g, '').slice(0, 14), v.title, v.purpose, v.state, v.district, v.area, v.families, v.comp, v.lat, v.lng, today, today, v.acquisition_type, v.parcel_id, v.survey_number, v.tehsil, rowNote);
+    }
+    db.exec('COMMIT');
+  } catch (err) { try { db.exec('ROLLBACK'); } catch { /* already rolled back */ } throw err; }
+  result.inserted = toInsert.length;
+  logAction(user, 'govt_import', '', `Imported ${toInsert.length} proposal(s) from ${format.toUpperCase()}${note ? ` (${note})` : ''}; ${rejected.length} rejected, ${duplicates.length} duplicate(s) skipped`,
+    { count: toInsert.length, rejected: rejected.length, duplicates: duplicates.length, format });
+  return result;
+}
+
+// Dashboard roll-up of AI findings. A proposal counts as "AI-flagged" when
+// its LATEST completed assessment still has at least one CRITICAL/HIGH
+// finding that is OPEN or ACCEPTED (not yet resolved or dismissed by an
+// officer). Older assessments and failed runs never count.
+function aiOverview() {
+  const latest = db.prepare(`
+    SELECT a.id, a.proposal_id, a.created_at FROM ai_assessments a
+    WHERE a.status = 'completed'
+      AND a.created_at = (SELECT MAX(b.created_at) FROM ai_assessments b WHERE b.proposal_id = a.proposal_id AND b.status = 'completed')
+  `).all();
+  const seriousStmt = db.prepare(`SELECT COUNT(*) AS n FROM ai_findings WHERE assessment_id = ? AND severity IN ('CRITICAL','HIGH') AND status IN ('OPEN','ACCEPTED')`);
+  const flagged = [];
+  for (const a of latest) {
+    const n = seriousStmt.get(a.id).n;
+    if (n > 0) {
+      const p = getOne(a.proposal_id);
+      if (p) flagged.push({ id: p.id, title: p.title, serious_open: n, assessed_at: a.created_at });
+    }
+  }
+  flagged.sort((x, y) => y.serious_open - x.serious_open);
+  // The count is exact; the list is capped so the payload stays small however many cases are flagged.
+  return { assessed_count: latest.length, flagged_count: flagged.length, flagged: flagged.slice(0, 25) };
+}
+
+// Per-user cap on assistant questions (each one is a paid model call).
+const ASSISTANT_RATE_LIMIT = 20;                 // questions
+const ASSISTANT_RATE_WINDOW_MS = 10 * 60 * 1000; // per 10 minutes
+const assistantBuckets = new Map();
+function checkAssistantRateLimit(userId) {
+  const now = Date.now();
+  const recent = (assistantBuckets.get(userId) || []).filter(t => now - t < ASSISTANT_RATE_WINDOW_MS);
+  if (recent.length >= ASSISTANT_RATE_LIMIT) {
+    assistantBuckets.set(userId, recent);
+    return Math.max(1, Math.ceil((ASSISTANT_RATE_WINDOW_MS - (now - recent[0])) / 1000));
+  }
+  recent.push(now);
+  assistantBuckets.set(userId, recent);
+  return 0;
+}
+
 function hashPassword(password, salt) {
   return crypto.scryptSync(password, salt, 64).toString('hex');
 }
@@ -592,6 +1005,25 @@ function seedUsersIfEmpty() {
   console.log(`Seeded ${seedUsers.length} demo accounts: ${seedUsers.map(u => u.username).join(', ')}`);
 }
 seedUsersIfEmpty();
+
+// Optional admin account for government-data import (WORK 11). Created only
+// when BOTH env vars are set - there is no default admin and no hardcoded
+// password. An existing account with that username is left untouched (the
+// password is never overwritten from the environment after first creation).
+(function seedAdminFromEnv() {
+  const username = (process.env.ADMIN_USERNAME || '').trim();
+  const password = process.env.ADMIN_PASSWORD || '';
+  if (!username && !password) return;
+  if (!username || password.length < 12) {
+    console.warn('ADMIN_USERNAME / ADMIN_PASSWORD ignored: both are required and the password must be at least 12 characters.');
+    return;
+  }
+  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return;
+  const u = makeUser({ id: 'admin-' + crypto.randomUUID(), username, password, role: 'admin', name: 'Administrator' });
+  db.prepare("INSERT INTO users (id, username, password_hash, salt, role, name, email_verified, auth_provider) VALUES (?,?,?,?,?,?,1,'local')")
+    .run(u.id, u.username, u.passwordHash, u.salt, u.role, u.name);
+  console.log(`Created admin account "${username}" from environment variables.`);
+})();
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const sessionInsert = db.prepare('INSERT INTO sessions (id, user_id, expires) VALUES (?,?,?)');
@@ -760,6 +1192,14 @@ function parseMultipart(body, contentType) {
 function getAll() {
   return db.prepare('SELECT * FROM proposals ORDER BY date DESC').all().map(withRisk);
 }
+// Anonymous visitors (the public transparency view) don't get land-record
+// identifiers: parcel / survey numbers combined with a location can point to
+// a specific landowner. Logged-in users see them in full.
+function forViewer(rowOrRows, user) {
+  if (user) return rowOrRows;
+  const strip = (r) => ({ ...r, parcel_id: '', survey_number: '', tehsil: '' });
+  return Array.isArray(rowOrRows) ? rowOrRows.map(strip) : strip(rowOrRows);
+}
 function getOne(id) {
   const row = db.prepare('SELECT * FROM proposals WHERE id = ?').get(id);
   return row ? withRisk(row) : row;
@@ -783,8 +1223,9 @@ function withRisk(row) {
   const daysInStage = Math.max(0, Math.floor((Date.now() - new Date(updated + 'T00:00:00Z').getTime()) / 86400000));
   const thresholdDays = STAGE_RISK_DAYS[row.stage] ?? Infinity;
   const risk = predictDelayRisk(row, daysInStage, thresholdDays);
+  const { client_ref: _internalRef, ...publicRow } = row; // idempotency key is server-internal
   return {
-    ...row, days_in_stage: daysInStage, at_risk: daysInStage > thresholdDays,
+    ...publicRow, days_in_stage: daysInStage, at_risk: daysInStage > thresholdDays,
     risk_threshold_days: Number.isFinite(thresholdDays) ? thresholdDays : null,
     risk_score: risk.score, risk_level: risk.level, risk_factors: risk.factors, risk_factor_codes: risk.factorCodes,
   };
@@ -917,6 +1358,12 @@ function validateProposal(body) {
       errors.push(`${f} is required`);
     }
   }
+  if (typeof body.purpose === 'string' && body.purpose.trim() && !Object.prototype.hasOwnProperty.call(PURPOSE_DELAY_FACTOR, body.purpose.trim())) {
+    errors.push(`purpose must be one of: ${Object.keys(PURPOSE_DELAY_FACTOR).join(', ')}`);
+  }
+  for (const [f, max] of [['title', 200], ['state', 80], ['district', 80]]) {
+    if (typeof body[f] === 'string' && body[f].trim().length > max) errors.push(`${f} is too long (max ${max} characters)`);
+  }
   if (body.area === undefined || body.area === null || body.area === '' || isNaN(Number(body.area)) || Number(body.area) <= 0) {
     errors.push('area must be a positive number');
   }
@@ -929,6 +1376,14 @@ function validateProposal(body) {
   if (body.comp !== undefined && body.comp !== '' && isNaN(Number(body.comp))) {
     errors.push('compensation must be a number');
   }
+  const lat = Number(body.lat), lng = Number(body.lng);
+  if (!isNaN(lat) && (lat < -90 || lat > 90)) errors.push('latitude must be between -90 and 90');
+  if (!isNaN(lng) && (lng < -180 || lng > 180)) errors.push('longitude must be between -180 and 180');
+  for (const [f, max] of [['parcelId', 60], ['surveyNumber', 60], ['tehsil', 80]]) {
+    if (body[f] !== undefined && body[f] !== null && (typeof body[f] !== 'string' || body[f].trim().length > max)) {
+      errors.push(`${f} must be text up to ${max} characters`);
+    }
+  }
   return errors;
 }
 
@@ -937,6 +1392,14 @@ function validateProposal(body) {
 --------------------------------------------------------------- */
 function send(res, status, data) {
   const body = JSON.stringify(data);
+  // Large lists (e.g. thousands of imported proposals) compress ~10x.
+  const accept = (res.req && res.req.headers['accept-encoding']) || '';
+  if (body.length > 8192 && /\bgzip\b/.test(accept)) {
+    const gz = require('zlib').gzipSync(body, { level: 5 });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding', 'Content-Length': gz.length });
+    res.end(gz);
+    return;
+  }
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
@@ -1098,19 +1561,85 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
+// Static files: ETag revalidation, gzip for text assets (index.html is
+// ~250 KB raw), and HTTP Range support - iOS Safari will not play the hero
+// <video> unless the server answers byte-range requests with 206.
+const COMPRESSIBLE_EXT = new Set(['.html', '.js', '.css', '.json', '.svg']);
+const NO_CACHE_FILES = new Set(['/index.html', '/sw.js', '/manifest.json']); // must always revalidate
+const gzipCache = new Map(); // filePath -> { mtimeMs, buf }
+
 function serveStatic(req, res) {
-  let reqPath = decodeURIComponent(req.url.split('?')[0]);
+  let reqPath;
+  try { reqPath = decodeURIComponent(req.url.split('?')[0]); }
+  catch { res.writeHead(400); res.end('Bad request'); return; }
   if (reqPath === '/') reqPath = '/index.html';
   const filePath = path.normalize(path.join(PUBLIC_DIR, reqPath));
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  // Compare against the directory + separator: a bare startsWith(PUBLIC_DIR)
+  // would also accept a sibling such as "<PUBLIC_DIR>-private/secret".
+  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403); res.end('Forbidden'); return;
   }
-  fs.readFile(filePath, (err, data) => {
-    if (err) { res.writeHead(404); res.end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
-    res.end(data);
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+    const ext = path.extname(filePath).toLowerCase();
+    const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
+    const headers = {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'ETag': etag,
+      'Accept-Ranges': 'bytes',
+      'Vary': 'Accept-Encoding',
+      'Cache-Control': NO_CACHE_FILES.has(reqPath) ? 'no-cache' : 'public, max-age=86400',
+    };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+
+    const compressible = COMPRESSIBLE_EXT.has(ext);
+    const wantsGzip = compressible && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+
+    // Byte ranges (media). Not combined with gzip - text files are small.
+    const range = !compressible && req.headers.range && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    if (range) {
+      let start = range[1] === '' ? NaN : Number(range[1]);
+      let end = range[2] === '' ? NaN : Number(range[2]);
+      if (Number.isNaN(start) && Number.isNaN(end)) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
+      if (Number.isNaN(start)) { start = Math.max(0, st.size - end); end = st.size - 1; }      // suffix range: last N bytes
+      else if (Number.isNaN(end) || end >= st.size) end = st.size - 1;
+      if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') { res.end(); return; }
+      fs.createReadStream(filePath, { start, end }).on('error', () => res.destroy()).pipe(res);
+      return;
+    }
+
+    if (wantsGzip) {
+      const cached = gzipCache.get(filePath);
+      const send = (buf) => {
+        res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': buf.length });
+        res.end(req.method === 'HEAD' ? undefined : buf);
+      };
+      if (cached && cached.mtimeMs === st.mtimeMs) return send(cached.buf);
+      fs.readFile(filePath, (e, data) => {
+        if (e) { res.writeHead(404); res.end('Not found'); return; }
+        require('zlib').gzip(data, { level: 6 }, (ze, buf) => {
+          if (ze) { res.writeHead(200, { ...headers, 'Content-Length': data.length }); res.end(req.method === 'HEAD' ? undefined : data); return; }
+          gzipCache.set(filePath, { mtimeMs: st.mtimeMs, buf });
+          send(buf);
+        });
+      });
+      return;
+    }
+
+    res.writeHead(200, { ...headers, 'Content-Length': st.size });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
   });
 }
 
@@ -1119,6 +1648,43 @@ function serveStatic(req, res) {
 --------------------------------------------------------------- */
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
+
+  // Security headers on every response. The CSP is more permissive than
+  // a from-scratch app would need, for one honest reason: this whole
+  // frontend is a single inline <script> plus onclick="" attributes
+  // throughout the HTML (no build step, no external bundle), so
+  // script-src cannot drop 'unsafe-inline' without a full rewrite to
+  // nonces/external files - documented in README under Security. What
+  // this CSP *does* still buy: no scripts/styles can load from an
+  // unexpected third-party origin (only unpkg/jsdelivr, both pinned to
+  // exact libraries this app actually uses), no embedding in a frame
+  // (clickjacking), no plugins/objects, and no data exfil via unexpected
+  // navigation. Map tiles, the hero video, Google's OAuth pages, and
+  // Leaflet/Motion (loaded from the two CDNs below) all keep working.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=(), payment=()');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline' https://unpkg.com",
+    "img-src 'self' data: https://*.tile.openstreetmap.org",
+    "media-src 'self'",
+    "connect-src 'self'",
+    "font-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self' https://accounts.google.com",
+  ].join('; '));
+  // API responses carry session-scoped data (proposals, audit history,
+  // notifications) - never let a browser or intermediate proxy cache
+  // them. Static assets (index.html, images, the map library) are left
+  // alone so normal HTTP caching still works for those.
+  if (url.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
 
   try {
     // POST /api/auth/register -> create a real, persistent account in the
@@ -1266,7 +1832,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 403, { error: 'Please verify your email before logging in. Check your inbox, or request a new verification link.', unverified: true });
       }
       const sessionId = createSession(user.id);
-      res.setHeader('Set-Cookie', `bhoomisetu_session=${sessionId}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_MS / 1000}`);
+      res.setHeader('Set-Cookie', cookieString('bhoomisetu_session', sessionId, SESSION_TTL_MS / 1000));
       return send(res, 200, { id: user.id, username: user.username, role: user.role, name: user.name });
     }
 
@@ -1286,7 +1852,7 @@ const server = http.createServer(async (req, res) => {
       }
       const intent = query(req).intent === 'register' ? 'register' : 'login';
       const nonce = crypto.randomBytes(16).toString('hex');
-      res.setHeader('Set-Cookie', `bhoomisetu_oauth_state=${nonce}; HttpOnly; Path=/; SameSite=Lax; Max-Age=600`);
+      res.setHeader('Set-Cookie', cookieString('bhoomisetu_oauth_state', nonce, 600));
       const params = new URLSearchParams({
         client_id: GOOGLE_CLIENT_ID,
         redirect_uri: GOOGLE_REDIRECT_URI,
@@ -1310,7 +1876,7 @@ const server = http.createServer(async (req, res) => {
     if (url === '/api/auth/google/callback' && req.method === 'GET') {
       const q = query(req);
       const cookieState = parseCookies(req).bhoomisetu_oauth_state;
-      res.setHeader('Set-Cookie', 'bhoomisetu_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+      res.setHeader('Set-Cookie', cookieString('bhoomisetu_oauth_state', '', 0));
 
       const [returnedNonce, intent] = (q.state || '').split('.');
       if (!GOOGLE_OAUTH_CONFIGURED || !q.code || !returnedNonce || returnedNonce !== cookieState) {
@@ -1355,8 +1921,8 @@ const server = http.createServer(async (req, res) => {
 
         const sessionId = createSession(user.id);
         res.setHeader('Set-Cookie', [
-          'bhoomisetu_oauth_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0',
-          `bhoomisetu_session=${sessionId}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_MS / 1000}`,
+          cookieString('bhoomisetu_oauth_state', '', 0),
+          cookieString('bhoomisetu_session', sessionId, SESSION_TTL_MS / 1000),
         ]);
         res.writeHead(302, { Location: '/' });
         return res.end();
@@ -1371,7 +1937,7 @@ const server = http.createServer(async (req, res) => {
     if (url === '/api/auth/logout' && req.method === 'POST') {
       const sessionId = parseCookies(req).bhoomisetu_session;
       if (sessionId) sessionDelete.run(sessionId);
-      res.setHeader('Set-Cookie', 'bhoomisetu_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+      res.setHeader('Set-Cookie', cookieString('bhoomisetu_session', '', 0));
       return send(res, 200, { ok: true });
     }
 
@@ -1384,7 +1950,7 @@ const server = http.createServer(async (req, res) => {
 
     // GET /api/proposals  -> list all
     if (url === '/api/proposals' && req.method === 'GET') {
-      return send(res, 200, getAll());
+      return send(res, 200, forViewer(getAll(), getCurrentUser(req)));
     }
 
     // GET /api/alerts -> at-risk cases only, for the dashboard alert banner.
@@ -1393,7 +1959,7 @@ const server = http.createServer(async (req, res) => {
     // same as /api/proposals, since this is aggregate/public-safe info.
     if (url === '/api/alerts' && req.method === 'GET') {
       const atRisk = getAll().filter(p => p.at_risk);
-      return send(res, 200, { count: atRisk.length, proposals: atRisk });
+      return send(res, 200, { count: atRisk.length, proposals: forViewer(atRisk, getCurrentUser(req)) });
     }
 
     // GET /api/proposals/export -> MIS export as CSV, honoring the same
@@ -1473,6 +2039,7 @@ const server = http.createServer(async (req, res) => {
     if (url === '/api/audit' && req.method === 'GET') {
       const user = getCurrentUser(req);
       if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role === 'citizen') return send(res, 403, { error: 'The activity log is available to officers only.' });
       const auditRows = db.prepare('SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT 200').all();
       return send(res, 200, auditRows.map(r => {
         let params = null;
@@ -1491,6 +2058,16 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const errors = validateProposal(body);
       if (errors.length) return send(res, 400, { error: errors.join('; ') });
+      let clientRef = null;
+      if (body.clientRef !== undefined && body.clientRef !== null && body.clientRef !== '') {
+        if (typeof body.clientRef !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(body.clientRef)) {
+          return send(res, 400, { error: 'clientRef must be 8-80 letters, digits, - or _.' });
+        }
+        clientRef = body.clientRef;
+        // Replay of an already-saved submission: return it, don't create another.
+        const prior = db.prepare('SELECT id FROM proposals WHERE client_ref = ?').get(clientRef);
+        if (prior) return send(res, 200, getOne(prior.id));
+      }
 
       const p = {
         id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -1508,6 +2085,20 @@ const server = http.createServer(async (req, res) => {
         acquisition_type: ACQUISITION_TYPES.includes(body.acquisitionType) ? body.acquisitionType : 'Government',
       };
       insertStmt.run(p.id, p.title, p.purpose, p.state, p.district, p.area, p.families, p.comp, p.lat, p.lng, p.stage, p.date, p.date, p.acquisition_type, 0, 'Not Started');
+      p.parcel_id = (body.parcelId || '').trim();
+      p.survey_number = (body.surveyNumber || '').trim();
+      p.tehsil = (body.tehsil || '').trim();
+      p.data_source = 'officer';
+      try {
+        db.prepare("UPDATE proposals SET parcel_id = ?, survey_number = ?, tehsil = ?, data_source = 'officer', client_ref = ? WHERE id = ?").run(p.parcel_id, p.survey_number, p.tehsil, clientRef, p.id);
+      } catch (err) {
+        // Two simultaneous retries with the same clientRef: the unique index
+        // lets exactly one win. Remove the loser's row and return the winner.
+        db.prepare('DELETE FROM proposals WHERE id = ?').run(p.id);
+        const winner = clientRef && db.prepare('SELECT id FROM proposals WHERE client_ref = ?').get(clientRef);
+        if (winner) return send(res, 200, getOne(winner.id));
+        throw err;
+      }
       logAction(user, 'create', p.id, `Submitted proposal "${p.title}"`, { title: p.title });
       notify({ audienceRole: 'ministry', proposalId: p.id, kind: 'proposal_created', message: `New proposal submitted: "${p.title}" (${p.district}, ${p.state}).`, params: { title: p.title, district: p.district, state: p.state } });
       return send(res, 201, p);
@@ -1519,7 +2110,9 @@ const server = http.createServer(async (req, res) => {
     // views.
     const documentsMatch = url.match(/^\/api\/proposals\/([^/]+)\/documents$/);
     if (documentsMatch && req.method === 'GET') {
-      if (!getCurrentUser(req)) return send(res, 401, { error: 'Please log in to continue.' });
+      const viewer = getCurrentUser(req);
+      if (!viewer) return send(res, 401, { error: 'Please log in to continue.' });
+      if (viewer.role !== 'district' && viewer.role !== 'ministry') return send(res, 403, { error: 'Only officers can view uploaded documents.' });
       if (!getOne(documentsMatch[1])) return send(res, 404, { error: 'Proposal not found' });
       const includeAll = query(req).all === '1';
       const cols = 'id, proposal_id, original_name, mime_type, size, uploaded_by, uploaded_at, version, is_current';
@@ -1533,12 +2126,29 @@ const server = http.createServer(async (req, res) => {
     if (documentsMatch && req.method === 'POST') {
       const user = getCurrentUser(req);
       if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      // Attaching evidence to a case is a write: District Officers only
+      // (Ministry is read-only; citizens and the import admin have no business here).
+      if (user.role !== 'district') return send(res, 403, { error: 'Only a District Officer can upload documents.' });
       const proposalId = documentsMatch[1];
       if (!getOne(proposalId)) return send(res, 404, { error: 'Proposal not found' });
       const contentType = req.headers['content-type'] || '';
       if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
         return send(res, 400, { error: 'Upload must use multipart/form-data' });
       }
+      // Idempotency key for offline-queued uploads: if a request already
+      // succeeded but its response was lost, the retry returns the stored
+      // documents instead of adding a duplicate version.
+      const rawRef = req.headers['x-client-ref'];
+      let uploadRef = null;
+      if (rawRef !== undefined) {
+        if (typeof rawRef !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(rawRef)) return send(res, 400, { error: 'X-Client-Ref must be 8-80 letters, digits, - or _.' });
+        uploadRef = `${proposalId}:${rawRef}`;
+        const prior = db.prepare('SELECT id, proposal_id, original_name, mime_type, size, uploaded_by, uploaded_at, version, is_current FROM documents WHERE client_ref = ? ORDER BY id').all(uploadRef);
+        if (prior.length) return send(res, 200, prior);
+        if (uploadsInFlight.has(uploadRef)) return send(res, 503, { error: 'This upload is already being processed. Retrying shortly.' });
+        uploadsInFlight.add(uploadRef);
+      }
+      try {
       const body = await readRawBody(req, MAX_UPLOAD_BODY);
       let parts;
       try {
@@ -1551,6 +2161,7 @@ const server = http.createServer(async (req, res) => {
       for (const file of files) {
         if (!ALLOWED_UPLOADS.has(file.mimeType)) return send(res, 400, { error: 'Only PDF, PNG, and JPG files are allowed' });
         if (!file.data.length || file.data.length > MAX_FILE_SIZE) return send(res, 400, { error: 'Each document must be between 1 byte and 10 MB' });
+        if (!matchesFileSignature(file.mimeType, file.data)) return send(res, 400, { error: `"${file.filename}" does not look like a valid ${file.mimeType.split('/')[1].toUpperCase()} file.` });
       }
       // Document version control: if a file with the same name has already
       // been uploaded to this proposal, the new upload becomes the next
@@ -1559,7 +2170,7 @@ const server = http.createServer(async (req, res) => {
       // deleted, so the full history stays downloadable.
       const findCurrent = db.prepare('SELECT id, version FROM documents WHERE proposal_id = ? AND original_name = ? AND is_current = 1');
       const supersede = db.prepare('UPDATE documents SET is_current = 0 WHERE id = ?');
-      const insertDocument = db.prepare(`INSERT INTO documents (proposal_id, original_name, stored_name, mime_type, size, uploaded_by, uploaded_at, version, is_current) VALUES (?,?,?,?,?,?,?,?,1)`);
+      const insertDocument = db.prepare(`INSERT INTO documents (proposal_id, original_name, stored_name, mime_type, size, uploaded_by, uploaded_at, version, is_current, client_ref) VALUES (?,?,?,?,?,?,?,?,1,?)`);
       const uploaded = [];
       for (const file of files) {
         const originalName = path.basename(file.filename).slice(0, 180) || 'document';
@@ -1569,19 +2180,27 @@ const server = http.createServer(async (req, res) => {
         const existingCurrent = findCurrent.get(proposalId, originalName);
         const version = existingCurrent ? existingCurrent.version + 1 : 1;
         if (existingCurrent) supersede.run(existingCurrent.id);
-        const result = insertDocument.run(proposalId, originalName, storedName, file.mimeType, file.data.length, user.username, uploadedAt, version);
+        const result = insertDocument.run(proposalId, originalName, storedName, file.mimeType, file.data.length, user.username, uploadedAt, version, uploadRef);
         uploaded.push({ id: Number(result.lastInsertRowid), proposal_id: proposalId, original_name: originalName, mime_type: file.mimeType, size: file.data.length, uploaded_by: user.username, uploaded_at: uploadedAt, version, is_current: 1 });
       }
       const versionNote = uploaded.some(u => u.version > 1) ? ' (new version of an existing document)' : '';
       logAction(user, 'upload', proposalId, `Uploaded ${uploaded.length} document${uploaded.length === 1 ? '' : 's'}${versionNote}`, { count: uploaded.length, title: getOne(proposalId).title, versioned: uploaded.some(u => u.version > 1) });
       notify({ audienceRole: 'ministry', proposalId, kind: 'document_uploaded', message: `${uploaded.length} document${uploaded.length === 1 ? '' : 's'} uploaded for "${getOne(proposalId).title}".`, params: { count: uploaded.length, title: getOne(proposalId).title } });
       return send(res, 201, uploaded);
+      } finally {
+        if (uploadRef) uploadsInFlight.delete(uploadRef);
+      }
     }
 
     // GET /api/documents/:id/download -> download an authenticated document
     const downloadMatch = url.match(/^\/api\/documents\/(\d+)\/download$/);
     if (downloadMatch && req.method === 'GET') {
-      if (!getCurrentUser(req)) return send(res, 401, { error: 'Please log in to continue.' });
+      const viewer = getCurrentUser(req);
+      if (!viewer) return send(res, 401, { error: 'Please log in to continue.' });
+      // Uploaded survey / compensation papers hold personal and land data.
+      // Self-registered citizen accounts (and the import admin) must not be
+      // able to walk document ids and download other people's files.
+      if (viewer.role !== 'district' && viewer.role !== 'ministry') return send(res, 403, { error: 'Only officers can open uploaded documents.' });
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(Number(downloadMatch[1]));
       if (!document) return send(res, 404, { error: 'Document not found' });
       const filePath = path.join(UPLOAD_DIR, document.stored_name);
@@ -1595,7 +2214,7 @@ const server = http.createServer(async (req, res) => {
     if (singleMatch && req.method === 'GET') {
       const p = getOne(singleMatch[1]);
       if (!p) return send(res, 404, { error: 'Proposal not found' });
-      return send(res, 200, p);
+      return send(res, 200, forViewer(p, getCurrentUser(req)));
     }
 
     // POST /api/proposals/:id/advance -> move to next workflow stage
@@ -1673,7 +2292,13 @@ const server = http.createServer(async (req, res) => {
       if (!user) return send(res, 401, { error: 'Please log in to continue.' });
       const id = objectionsMatch[1];
       if (!getOne(id)) return send(res, 404, { error: 'Proposal not found' });
-      return send(res, 200, db.prepare('SELECT * FROM objections WHERE proposal_id = ? ORDER BY filed_at DESC').all(id));
+      const rows = db.prepare('SELECT * FROM objections WHERE proposal_id = ? ORDER BY filed_at DESC').all(id);
+      // Objectors' names and contact details are for the handling officers
+      // only. Everyone else sees the objection's text and status.
+      if (user.role !== 'district' && user.role !== 'ministry') {
+        return send(res, 200, rows.map(r => ({ ...r, name: 'Resident (name withheld)', contact: '' })));
+      }
+      return send(res, 200, rows);
     }
     if (objectionsMatch && req.method === 'POST') {
       const id = objectionsMatch[1];
@@ -1787,6 +2412,251 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, findRelatedPrecedents(proposal, objections));
     }
 
+    /* ---------------------------------------------------------------
+       AI PROPOSAL AUDITOR ENDPOINTS
+       Advisory only: nothing here changes a proposal's stage, approval
+       state, or compliance data. AI failure never blocks the normal
+       workflow - a failed run is stored as its own auditable row and
+       answered with a clear message, never an unhandled 500.
+       Read access: district + ministry officers (citizens never see AI
+       internals). Trigger + review: District Officer only.
+    --------------------------------------------------------------- */
+
+    // GET /api/proposals/:id/similar -> rule-based duplicate / nearby
+    // proposal detection on its own (fast, no AI call).
+    const similarMatch = url.match(/^\/api\/proposals\/([^/]+)\/similar$/);
+    if (similarMatch && req.method === 'GET') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district' && user.role !== 'ministry') return send(res, 403, { error: 'Only officers can view proposal similarity analysis.' });
+      const proposal = getOne(similarMatch[1]);
+      if (!proposal) return send(res, 404, { error: 'Proposal not found' });
+      return send(res, 200, findSimilarProposals(proposal, { limit: 5 }));
+    }
+
+    // GET /api/health -> liveness probe for the host (Render health check).
+    // Touches the DB so "up but database broken" is reported as unhealthy.
+    if (url === '/api/health' && req.method === 'GET') {
+      try { db.prepare('SELECT 1').get(); return send(res, 200, { status: 'ok' }); }
+      catch { return send(res, 503, { status: 'database unavailable' }); }
+    }
+
+    // GET /api/config -> non-sensitive flags the UI needs before login.
+    if (url === '/api/config' && req.method === 'GET') {
+      return send(res, 200, { demoResetEnabled: DEMO_RESET_ENABLED, aiConfigured: aiService.isAIConfigured(), production: IS_PRODUCTION });
+    }
+
+    // POST /api/admin/import -> admin-only government data import.
+    // body: { format: 'csv'|'geojson', content: string, sourceNote?: string, dryRun?: boolean }
+    // dryRun defaults to TRUE (preview only); a write needs an explicit dryRun:false. A real import
+    // is all-or-nothing for the valid rows (one transaction); invalid rows
+    // are reported and skipped, never silently fixed.
+    if (url === '/api/admin/import' && req.method === 'POST') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'admin') return send(res, 403, { error: 'Only an administrator can import government data.' });
+      const body = await readJsonBody(req).catch(() => null);
+      if (!body) return send(res, 400, { error: 'Request body must be valid JSON (max 1 MB).' });
+      if (body.format !== 'csv' && body.format !== 'geojson') return send(res, 400, { error: "format must be 'csv' or 'geojson'." });
+      try {
+        return send(res, 200, runImport({ format: body.format, content: body.content, sourceNote: body.sourceNote, dryRun: body.dryRun !== false, user }));
+      } catch (err) {
+        return send(res, 400, { error: err.message });
+      }
+    }
+
+    // GET /api/ai/overview -> dashboard roll-up (officers + ministry only;
+    // AI output is never exposed on the public endpoints).
+    if (url === '/api/ai/overview' && req.method === 'GET') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district' && user.role !== 'ministry') return send(res, 403, { error: 'Only officers can view AI assessments.' });
+      return send(res, 200, aiOverview());
+    }
+
+    // GET /api/proposals/:id/ai-assessments -> history (newest first),
+    // summary rows only (no raw model output).
+    // POST /api/proposals/:id/ai-assessment -> run a new assessment.
+    const aiListMatch = url.match(/^\/api\/proposals\/([^/]+)\/ai-assessments$/);
+    if (aiListMatch && req.method === 'GET') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district' && user.role !== 'ministry') return send(res, 403, { error: 'Only officers can view AI assessments.' });
+      if (!getOne(aiListMatch[1])) return send(res, 404, { error: 'Proposal not found' });
+      return send(res, 200, {
+        configured: aiService.isAIConfigured(),
+        assessments: listAssessments(aiListMatch[1]),
+      });
+    }
+
+    const aiRunMatch = url.match(/^\/api\/proposals\/([^/]+)\/ai-assessment$/);
+    if (aiRunMatch && req.method === 'POST') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district') return send(res, 403, { error: 'Only a District Officer can run an AI assessment.' });
+      const proposalId = aiRunMatch[1];
+      const proposal = getOne(proposalId);
+      if (!proposal) return send(res, 404, { error: 'Proposal not found' });
+
+      // One run per proposal at a time: stops double-clicks / parallel
+      // tabs from burning API quota and creating duplicate rows.
+      if (aiRunsInFlight.has(proposalId)) {
+        return send(res, 409, { error: 'An AI assessment for this proposal is already running. Please wait for it to finish.' });
+      }
+      aiRunsInFlight.add(proposalId);
+      try {
+        // Current document versions only, read from disk. A missing file
+        // is skipped (and noted) rather than failing the whole run.
+        const docRows = db.prepare('SELECT original_name, stored_name, mime_type, size, version FROM documents WHERE proposal_id = ? AND is_current = 1 ORDER BY uploaded_at DESC').all(proposalId);
+        const documents = [];
+        const documentsUsed = [];
+        let totalBytes = 0;
+        for (const d of docRows) {
+          if (documents.length >= AI_MAX_DOCS) { documentsUsed.push({ name: d.original_name, version: d.version, included: false, note: 'over document limit' }); continue; }
+          if (!ALLOWED_UPLOADS.has(d.mime_type)) continue;
+          const filePath = path.join(UPLOAD_DIR, d.stored_name);
+          // stored_name is server-generated, but never join a path we haven't confined.
+          if (path.dirname(filePath) !== UPLOAD_DIR) continue;
+          let data;
+          try { data = fs.readFileSync(filePath); } catch { documentsUsed.push({ name: d.original_name, version: d.version, included: false, note: 'file missing on server' }); continue; }
+          if (totalBytes + data.length > AI_MAX_TOTAL_BYTES) { documentsUsed.push({ name: d.original_name, version: d.version, included: false, note: 'over total size limit' }); continue; }
+          totalBytes += data.length;
+          documents.push({ original_name: d.original_name, mime_type: d.mime_type, data });
+          documentsUsed.push({ name: d.original_name, version: d.version, included: true });
+        }
+
+        const objections = db.prepare('SELECT message FROM objections WHERE proposal_id = ?').all(proposalId);
+        const similar = findSimilarProposals(proposal, { limit: 5 });
+
+        const outcome = await aiService.runProposalAssessment({ proposal: { ...proposal, stage_name: STAGES_SERVER[proposal.stage] }, documents, objections, similarProposals: similar });
+        const assessmentId = crypto.randomUUID();
+        const now = new Date().toISOString();
+
+        if (!outcome.ok) {
+          db.prepare(`INSERT INTO ai_assessments (id, proposal_id, requested_by, provider, model, status, error_reason, documents_used, created_at)
+                      VALUES (?,?,?,?,?,'failed',?,?,?)`)
+            .run(assessmentId, proposalId, user.username, aiService.AI_PROVIDER, aiService.GEMINI_MODEL, `${outcome.reason}: ${outcome.message}`, JSON.stringify(documentsUsed), now);
+          logAction(user, 'ai_assessment_failed', proposalId, `AI assessment failed for "${proposal.title}" (${outcome.reason})`, { title: proposal.title, reason: outcome.reason });
+          const friendly = outcome.reason === 'not_configured'
+            ? 'AI assessment is not configured on this server. Manual review can continue as normal.'
+            : 'The AI assessment is temporarily unavailable. Manual review can continue as normal; you can try again shortly.';
+          return send(res, outcome.reason === 'not_configured' ? 503 : 502, { error: friendly, reason: outcome.reason, assessment_id: assessmentId });
+        }
+
+        const r = outcome.result;
+        db.exec('BEGIN');
+        try {
+          db.prepare(`INSERT INTO ai_assessments (id, proposal_id, requested_by, provider, model, status, overall_status, summary, confidence, raw_result, documents_used, created_at)
+                      VALUES (?,?,?,?,?,'completed',?,?,?,?,?,?)`)
+            .run(assessmentId, proposalId, user.username, outcome.provider, outcome.model, r.overall_status, r.summary, r.confidence, JSON.stringify(r), JSON.stringify(documentsUsed), now);
+          const insFinding = db.prepare(`INSERT INTO ai_findings (assessment_id, proposal_id, category, severity, title, explanation, evidence, recommendation, status, created_at)
+                                         VALUES (?,?,?,?,?,?,?,?, 'OPEN', ?)`);
+          for (const f of r.findings) insFinding.run(assessmentId, proposalId, f.category, f.severity, f.title, f.explanation, f.evidence, f.recommendation, now);
+          db.exec('COMMIT');
+        } catch (dbErr) {
+          try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+          throw dbErr;
+        }
+        logAction(user, 'ai_assessment', proposalId, `Ran AI assessment for "${proposal.title}": ${r.overall_status}, ${r.findings.length} finding(s)`, {
+          title: proposal.title, assessmentId, overall: r.overall_status, findings: r.findings.length,
+        });
+        const serious = r.findings.filter(f => f.severity === 'CRITICAL' || f.severity === 'HIGH').length;
+        if (serious > 0) {
+          notify({ audienceRole: 'district', proposalId, kind: 'ai_critical', message: `AI assessment flagged ${serious} high-severity finding(s) on "${proposal.title}" - officer review needed.`, params: { title: proposal.title, count: serious } });
+        }
+        // "Assessment completed" goes to the requesting officer only, so a
+        // slow run they navigated away from still reaches them.
+        notify({ userId: user.id, proposalId, kind: 'ai_completed', message: `AI assessment for "${proposal.title}" is complete: ${r.overall_status}, ${r.findings.length} finding(s).`, params: { title: proposal.title, count: r.findings.length, overall: r.overall_status } });
+        return send(res, 201, getAssessment(assessmentId));
+      } finally {
+        aiRunsInFlight.delete(proposalId);
+      }
+    }
+
+    // GET /api/ai-assessments/:id -> one assessment with its findings.
+    const aiOneMatch = url.match(/^\/api\/ai-assessments\/([^/]+)$/);
+    if (aiOneMatch && req.method === 'GET') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district' && user.role !== 'ministry') return send(res, 403, { error: 'Only officers can view AI assessments.' });
+      const a = getAssessment(aiOneMatch[1]);
+      if (!a) return send(res, 404, { error: 'Assessment not found' });
+      return send(res, 200, a);
+    }
+
+    // PATCH /api/ai-findings/:id -> officer review of one finding.
+    // body: { action: 'accept'|'dismiss'|'resolve'|'reopen', comment }
+    // Dismissing requires a comment (a documented reason), and every
+    // action lands in the audit trail.
+    const aiFindingMatch = url.match(/^\/api\/ai-findings\/(\d+)$/);
+    if (aiFindingMatch && req.method === 'PATCH') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district') return send(res, 403, { error: 'Only a District Officer can review AI findings.' });
+      const finding = db.prepare('SELECT * FROM ai_findings WHERE id = ?').get(Number(aiFindingMatch[1]));
+      if (!finding) return send(res, 404, { error: 'Finding not found' });
+      const body = await readJsonBody(req).catch(() => ({}));
+      const newStatus = AI_REVIEW_ACTIONS[body.action];
+      if (!newStatus) return send(res, 400, { error: 'Action must be one of: accept, dismiss, resolve, reopen.' });
+      const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, 1000) : '';
+      if (body.action === 'dismiss' && !comment) return send(res, 400, { error: 'Please add a comment explaining why this finding is being dismissed.' });
+
+      const now = new Date().toISOString();
+      if (newStatus === 'OPEN') {
+        db.prepare('UPDATE ai_findings SET status = ?, officer_comment = ?, reviewed_by = NULL, reviewed_at = NULL WHERE id = ?').run('OPEN', comment || finding.officer_comment, finding.id);
+      } else {
+        db.prepare('UPDATE ai_findings SET status = ?, officer_comment = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?').run(newStatus, comment || null, user.username, now, finding.id);
+      }
+      const proposal = getOne(finding.proposal_id);
+      logAction(user, 'ai_finding_review', finding.proposal_id, `${body.action} AI finding "${finding.title}" on "${proposal ? proposal.title : finding.proposal_id}"${comment ? `: ${comment}` : ''}`, {
+        findingId: finding.id, assessmentId: finding.assessment_id, action: body.action, status: newStatus, title: finding.title,
+      });
+      return send(res, 200, db.prepare('SELECT * FROM ai_findings WHERE id = ?').get(finding.id));
+    }
+
+    // POST /api/proposals/:id/assistant -> BhoomiSetu Assistant chat.
+    // body: { question, history: [{ role: 'user'|'assistant', text }] }
+    // Officers + ministry (read-only roles are fine: it only answers
+    // questions, never changes data). Answers come only from this
+    // proposal's own stored data; see ai-service.js runAssistant.
+    const aiChatMatch = url.match(/^\/api\/proposals\/([^/]+)\/assistant$/);
+    if (aiChatMatch && req.method === 'POST') {
+      const user = getCurrentUser(req);
+      if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      if (user.role !== 'district' && user.role !== 'ministry') return send(res, 403, { error: 'Only officers can use the assistant.' });
+      const proposalId = aiChatMatch[1];
+      const proposal = getOne(proposalId);
+      if (!proposal) return send(res, 404, { error: 'Proposal not found' });
+      const body = await readJsonBody(req).catch(() => ({}));
+      const question = typeof body.question === 'string' ? body.question.trim() : '';
+      if (!question) return send(res, 400, { error: 'Please type a question.' });
+      if (question.length > 800) return send(res, 400, { error: 'Question is too long (max 800 characters).' });
+      const wait = checkAssistantRateLimit(user.id);
+      if (wait) {
+        res.setHeader('Retry-After', String(wait));
+        return send(res, 429, { error: 'You are asking too quickly. Please wait a moment and try again.' });
+      }
+      const objections = db.prepare('SELECT status, message, filed_at FROM objections WHERE proposal_id = ?').all(proposalId);
+      const latestRow = db.prepare("SELECT id FROM ai_assessments WHERE proposal_id = ? AND status = 'completed' ORDER BY created_at DESC LIMIT 1").get(proposalId);
+      const latest = latestRow ? getAssessment(latestRow.id) : null;
+      const documentNames = db.prepare('SELECT original_name FROM documents WHERE proposal_id = ? AND is_current = 1').all(proposalId).map(d => d.original_name);
+      const outcome = await aiService.runAssistant({
+        proposal: { ...proposal, stage_name: STAGES_SERVER[proposal.stage] },
+        objections, similarProposals: findSimilarProposals(proposal, { limit: 5 }),
+        latestAssessment: latest, documentNames, question, history: body.history,
+      });
+      logAction(user, outcome.ok ? 'ai_assistant' : 'ai_assistant_failed', proposalId,
+        `Assistant question on "${proposal.title}": ${question.slice(0, 200)}${outcome.ok ? '' : ` (failed: ${outcome.reason})`}`,
+        { title: proposal.title, ok: outcome.ok });
+      if (!outcome.ok) {
+        const friendly = outcome.reason === 'not_configured'
+          ? 'The assistant is not configured on this server.'
+          : 'The assistant is temporarily unavailable. Please try again shortly.';
+        return send(res, outcome.reason === 'not_configured' ? 503 : 502, { error: friendly, reason: outcome.reason });
+      }
+      return send(res, 200, { answer: outcome.answer });
+    }
+
     // POST /api/reset -> restore seed data (destructive, so it requires login
     // like every other write endpoint - previously this was callable by
     // anyone, logged in or not, which meant any visitor could wipe the
@@ -1794,6 +2664,10 @@ const server = http.createServer(async (req, res) => {
     if (url === '/api/reset' && req.method === 'POST') {
       const user = getCurrentUser(req);
       if (!user) return send(res, 401, { error: 'Please log in to continue.' });
+      // Destructive: wipes every proposal, document record and AI result.
+      // Only a district officer or admin, and only where demo reset is on.
+      if (!DEMO_RESET_ENABLED) return send(res, 403, { error: 'Demo reset is disabled on this server.' });
+      if (user.role !== 'district' && user.role !== 'admin') return send(res, 403, { error: 'Only a District Officer or administrator can reset demo data.' });
       resetData();
       logAction(user, 'reset', '', 'Reset demo data to seed defaults');
       return send(res, 200, getAll());
@@ -1806,10 +2680,24 @@ const server = http.createServer(async (req, res) => {
 
     return send(res, 404, { error: 'Not found' });
   } catch (err) {
-    console.error(err);
-    return send(res, 500, { error: 'Internal server error', detail: err.message });
+    // Client mistakes surfaced by readJsonBody are 4xx, not server faults.
+    if (err && err.message === 'Invalid JSON body') return send(res, 400, { error: 'Request body is not valid JSON.' });
+    if (err && err.message === 'Payload too large') return send(res, 413, { error: 'Request is too large.' });
+    // Anything else is ours: log the detail server-side under a short id the
+    // user can quote, and return nothing internal to the client.
+    const errorId = crypto.randomUUID().slice(0, 8);
+    console.error(`[${errorId}] ${req.method} ${req.url}`, err);
+    if (res.headersSent) { try { res.end(); } catch { /* socket already closed */ } return; }
+    return send(res, 500, { error: 'Something went wrong on the server. Please try again.', errorId });
   }
 });
+
+// Last-resort process handlers: log with context instead of dying silently.
+// An unhandled rejection is logged and the server keeps serving; an
+// uncaught exception leaves the process in an unknown state, so it logs and
+// exits (Render / a process manager restarts it).
+process.on('unhandledRejection', (reason) => { console.error('Unhandled promise rejection:', reason); });
+process.on('uncaughtException', (err) => { console.error('Uncaught exception, exiting:', err); process.exit(1); });
 
 setInterval(() => {
   sessionPrune.run(Date.now());
@@ -1826,4 +2714,18 @@ scanForRiskNotifications();
 server.listen(PORT, () => {
   console.log(`BhoomiSetu backend running at http://localhost:${PORT}`);
   console.log(`SQLite database file: ${DB_PATH}`);
+  if (IS_PRODUCTION && !process.env.DATA_DIR) {
+    console.warn('WARNING: NODE_ENV=production but DATA_DIR is not set. The database and uploads live in the app folder; on Render\'s default filesystem they are erased on every deploy/restart. Attach a persistent Disk and set DATA_DIR to its mount path.');
+  }
 });
+
+// Render sends SIGTERM on deploy/restart: stop accepting connections, let
+// in-flight requests finish, close the database cleanly, then exit.
+function shutdown(signal) {
+  console.log(`${signal} received, shutting down.`);
+  server.close(() => { try { db.close(); } catch { /* already closed */ } process.exit(0); });
+  if (server.closeIdleConnections) server.closeIdleConnections(); // keep-alive sockets would otherwise delay exit
+  setTimeout(() => process.exit(1), 10000).unref(); // don't hang forever on a stuck connection
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

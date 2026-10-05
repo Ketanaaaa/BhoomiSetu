@@ -22,7 +22,7 @@
     --green:#1B4332; --green-l:#2D6A4F; --green-pale:#E4EFE9;
     --terra:#C1662B; --terra-pale:#F7E3D5;
     --gold:#E3A72E;
-    --ink:#1E2A24; --muted:#6B7770;
+    --ink:#1E2A24; --muted:#56625B;
     --white:#FFFFFF; --bg:#F6F8F6;
     --risk:#FBEAE2; --ok:#E7F2EA;
     --line:#DCE6E0;
@@ -30,6 +30,11 @@
     --radius: 10px;
   }
   *{box-sizing:border-box;}
+  :focus-visible{ outline:3px solid #1B6FD1; outline-offset:2px; }
+  .skip-link{ position:absolute; left:8px; top:-48px; background:#fff; color:#1B4332; padding:10px 14px; border-radius:8px; z-index:3000; font-weight:600; box-shadow:0 2px 10px rgba(0,0,0,.25); }
+  .skip-link:focus{ top:8px; }
+  main:focus{ outline:none; }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
   html,body{margin:0;padding:0;height:100%;}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -312,6 +317,25 @@
   .notif-panel-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; }
   .notif-markall{ background:none; border:none; color:var(--green-l); font-size:11.5px; font-weight:600; cursor:pointer; padding:0; }
   .notif-markall:hover{ text-decoration:underline; }
+  .ai-block{ margin-bottom:18px; }
+  .ai-label{ font-size:12px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; color:var(--green-l); margin-bottom:8px; }
+  .ai-cat{ font-size:12px; font-weight:700; color:var(--muted); margin:14px 0 6px; }
+  .ai-row{ display:flex; justify-content:space-between; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .ai-meta{ font-size:11.5px; color:var(--muted); }
+  .ai-row a{ color:var(--green-l); font-weight:600; text-decoration:none; }
+  .ai-row a:hover{ text-decoration:underline; }
+  .ai-text{ font-size:13px; color:var(--ink); line-height:1.55; margin-top:6px; }
+  .ai-finding{ background:var(--green-pale); border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+  .demo-banner{ background:#FFF4DB; color:#7A4B00; border:1px solid #F0D9A0; border-radius:8px; padding:9px 14px; font-size:12.5px; margin-bottom:14px; }
+  .chat-log .hint{ font-size:12.5px; color:var(--muted); margin:0; }
+  .chat-log{ max-height:320px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin:10px 0; padding:2px; }
+  .chat-msg{ max-width:88%; padding:9px 12px; border-radius:10px; font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .chat-msg.user{ align-self:flex-end; background:var(--green); color:#fff; }
+  .chat-msg.bot{ align-self:flex-start; background:var(--green-pale); color:var(--ink); }
+  .chat-msg.err{ align-self:flex-start; background:var(--risk); color:#8A3A1E; }
+  .chat-form{ display:flex; gap:8px; }
+  .chat-form input{ flex:1; min-width:0; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:13px; font-family:inherit; }
+  .ai-comment{ margin-top:8px; padding:8px 10px; background:var(--white); border-radius:6px; font-size:12.5px; border:1px dashed var(--line); }
   .notif-item{ padding:11px 14px; border-bottom:1px solid var(--line); font-size:12.5px; line-height:1.45; cursor:pointer; }
   .notif-item:last-child{ border-bottom:none; }
   .notif-item.unread{ background:var(--green-pale); }
@@ -351,6 +375,7 @@
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main" onclick="var m=document.getElementById('main');if(m){setTimeout(function(){m.focus();},0);}">Skip to main content</a>
 
 <div id="publicHeader">
 <div class="util-bar">
@@ -375,7 +400,7 @@
 </div>
 
 <section id="loginScreen" class="hero" style="display:none;">
-  <video class="hero-video" autoplay muted loop playsinline>
+  <video class="hero-video" autoplay muted loop playsinline aria-hidden="true" tabindex="-1">
     <source src="/videos/hero-bg.mp4" type="video/mp4">
   </video>
   <div class="hero-overlay"></div>
@@ -415,7 +440,7 @@
 </section>
 
 <section id="registerScreen" class="hero" style="display:none;">
-  <video class="hero-video" autoplay muted loop playsinline>
+  <video class="hero-video" autoplay muted loop playsinline aria-hidden="true" tabindex="-1">
     <source src="/videos/hero-bg.mp4" type="video/mp4">
   </video>
   <div class="hero-overlay"></div>
@@ -497,11 +522,15 @@
       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       <span data-i18n="nav.precedents">Precedent Library</span>
     </button>
+    <button class="navbtn" data-view="import" id="navImport" style="display:none;">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+      <span data-i18n="nav.import">Data Import</span>
+    </button>
     <button class="nav-cta" data-view="new"><span data-i18n="nav.newProposal">+ New Proposal</span></button>
   </nav>
   <div class="sidebar-foot">
     <div style="position:relative;">
-      <button id="notifBellBtn" class="notif-bell" type="button">
+      <button id="notifBellBtn" class="notif-bell" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="notifPanel">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
         <span data-i18n="sidebar.notifications">Notifications</span>
         <span id="notifBadge" class="notif-badge" style="display:none;">0</span>
@@ -515,7 +544,7 @@
   </div>
 </aside>
 
-<div id="notifPanel" class="notif-panel" style="display:none;">
+<div id="notifPanel" class="notif-panel" style="display:none;" role="region" aria-label="Notifications">
   <div class="notif-panel-head">
     <strong>Notifications</strong>
     <button id="notifMarkAllBtn" class="notif-markall" type="button" data-i18n="common.markAllRead">Mark all read</button>
@@ -523,9 +552,9 @@
   <div id="notifList"></div>
 </div>
 
-<main id="main"></main>
+<main id="main" tabindex="-1"></main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 /* =====================================================================
@@ -754,6 +783,114 @@ const I18N = {
     "hero.govLine":"Ministry of Rural Development \u00b7 Government of India",
     "hero.headline":"Track every land acquisition, stage by stage.",
     "hero.subtitle":"National case-tracking against the actual LARR Act, 2013 stages \u2014 from preliminary survey to possession, in real time.",
+    "ai.title":"AI Proposal Intelligence",
+    "ai.sub":"AI-assisted analysis for officer review. Advisory only \u2014 it never approves, rejects, or decides anything. Every finding must be verified by an officer.",
+    "ai.run":"Run AI Proposal Assessment",
+    "ai.running":"Analysing proposal\u2026 this can take up to a minute.",
+    "ai.notConfigured":"AI assessment is not configured on this server. Manual review is unaffected.",
+    "ai.status.GREEN":"Green \u2014 no notable issues",
+    "ai.status.YELLOW":"Yellow \u2014 needs attention",
+    "ai.status.RED":"Red \u2014 review before advancing",
+    "ai.confidence":"Confidence",
+    "ai.model":"Model",
+    "ai.summary":"Summary",
+    "ai.similar.title":"Similar / nearby proposals (rule-based)",
+    "ai.similar.none":"No similar or nearby proposals detected.",
+    "ai.similar.km":"km away",
+    "ai.completeness":"Completeness checks",
+    "ai.cstatus.COMPLETE":"Complete",
+    "ai.cstatus.WARNING":"Warning",
+    "ai.cstatus.MISSING":"Missing",
+    "ai.cstatus.NOT_APPLICABLE":"Not applicable",
+    "ai.findings":"Findings",
+    "ai.noFindings":"No findings raised.",
+    "ai.sev.CRITICAL":"Critical",
+    "ai.sev.HIGH":"High",
+    "ai.sev.MEDIUM":"Medium",
+    "ai.sev.LOW":"Low",
+    "ai.cat.completeness":"Completeness",
+    "ai.cat.financial":"Financial",
+    "ai.cat.compliance":"Compliance",
+    "ai.cat.gis":"GIS",
+    "ai.cat.document":"Documents",
+    "ai.cat.duplicate":"Duplicate",
+    "ai.cat.timeline":"Timeline",
+    "ai.fstatus.OPEN":"Open",
+    "ai.fstatus.ACCEPTED":"Accepted",
+    "ai.fstatus.DISMISSED":"Dismissed",
+    "ai.fstatus.RESOLVED":"Resolved",
+    "ai.evidence":"Evidence",
+    "ai.recommendation":"Recommended check",
+    "ai.commentPh":"Add a comment (required to dismiss)",
+    "ai.accept":"Accept",
+    "ai.dismiss":"Dismiss",
+    "ai.resolve":"Mark resolved",
+    "ai.reopen":"Reopen",
+    "ai.reviewedBy":"Reviewed by",
+    "ai.history":"Assessment history",
+    "ai.failed":"Failed",
+    "ai.view":"View",
+    "ai.none":"No AI assessment has been run for this proposal yet.",
+    "ai.openCount":"{n} open",
+    "ai.langNote":"AI-generated text is shown in English.",
+    "ai.dismissNeedsComment":"Please add a comment explaining why you are dismissing this finding.",
+    "notif.ai_critical":"AI assessment flagged {count} high-severity finding(s) on \"{title}\" \u2014 officer review needed.",
+    "dash.aiFlagged":"AI-Flagged Cases",
+    "dash.aiFlaggedSub":"needing review after AI assessment",
+    "notif.ai_completed":"AI assessment for \"{title}\" is complete: {overall}, {count} finding(s).",
+    "chat.title":"BhoomiSetu Assistant",
+    "chat.hint":"Ask about this proposal. Answers use only this proposal's saved data (fields, objections, latest AI assessment, document names). The assistant is advisory and can be wrong - verify before acting.",
+    "chat.placeholder":"e.g. Which findings are still open?",
+    "chat.send":"Ask",
+    "chat.thinking":"Thinking\u2026",
+    "chat.empty":"No questions yet.",
+    "chat.failed":"The assistant could not answer. Please try again.",
+    "np.parcelId":"Parcel ID",
+    "np.surveyNumber":"Survey / Khasra number",
+    "np.tehsil":"Tehsil",
+    "np.landRecordHint":"Optional. Free text \u2014 not checked against any land-records system.",
+    "src.label":"Data source",
+    "src.demo":"Demo data",
+    "src.officer":"Officer-entered (unverified)",
+    "src.govt_import":"Government import",
+    "src.demoHint":"Illustrative demo record \u2014 not an authoritative land record.",
+    "src.officerHint":"Entered by a District Officer in this app. Identifiers and coordinates have not been verified against official land records.",
+    "src.govt_importHint":"Loaded from a government dataset supplied by an administrator.",
+    "nav.import":"Data Import",
+    "imp.title":"Government Data Import",
+    "imp.sub":"Admin only. Upload a CSV or GeoJSON file, preview the checks, then import. Existing proposals are never overwritten.",
+    "imp.file":"CSV or GeoJSON file",
+    "imp.noFile":"No file chosen (max ~900 KB, 2000 rows).",
+    "imp.tooBig":"File is too large for one import. Split it into smaller files.",
+    "imp.readFail":"Could not read the file.",
+    "imp.source":"Data source note",
+    "imp.sourcePh":"e.g. Punjab Revenue Dept. extract, Sept 2026",
+    "imp.cols":"CSV columns: title, purpose, state, district, area, lat, lng (required); families, comp, parcel_id, survey_number, tehsil, acquisition_type (optional). GeoJSON: Point features, or polygons (position is approximated); the same names go in properties.",
+    "imp.preview":"Preview (no changes)",
+    "imp.run":"Import valid rows",
+    "imp.total":"Rows",
+    "imp.valid":"Valid",
+    "imp.rejected":"Rejected",
+    "imp.dupes":"Duplicates skipped",
+    "imp.previewOnly":"Preview only \u2014 nothing was saved.",
+    "imp.done":"Imported",
+    "imp.approx":"Rows with polygon-derived (approximate) positions",
+    "imp.first50":"Showing the first 50.",
+    "imp.failed":"Import failed.",
+    "sync.title":"Sync issues",
+    "sync.sub":"Items saved on this device that the server could not accept. Fix the cause if needed, then Retry, or Discard them.",
+    "sync.none":"Nothing needs attention.",
+    "sync.waiting":"Waiting to sync (will retry automatically)",
+    "sync.docs":"queued document(s)",
+    "sync.retry":"Retry",
+    "sync.discard":"Discard",
+    "sync.needAttention":"need attention",
+    "sync.loginAgain":"Your session expired. Log in again \u2014 your offline data is safe and will sync.",
+    "sync.confirmDiscard":"Discard this item permanently? It has not reached the server.",
+    "err.unexpected":"Something went wrong. Please try again; if it keeps happening, reload the page.",
+    "common.showMore":"Show more",
+    "demo.all":"Demonstration data: every record shown here is illustrative and is not an authoritative land record.",
+    "demo.some":"Some records shown here are demonstration data (marked \"Demo data\" on each case), not authoritative land records."
   },
   hi: {
     "nav.dashboard":"\u0921\u0948\u0936\u092c\u094b\u0930\u094d\u0921",
@@ -946,6 +1083,114 @@ const I18N = {
     "hero.govLine":"\u0917\u094d\u0930\u093e\u092e\u0940\u0923 \u0935\u093f\u0915\u093e\u0938 \u092e\u0902\u0924\u094d\u0930\u093e\u0932\u092f \u00b7 \u092d\u093e\u0930\u0924 \u0938\u0930\u0915\u093e\u0930",
     "hero.headline":"\u0939\u0930 \u092d\u0942\u092e\u093f \u0905\u0927\u093f\u0917\u094d\u0930\u0939\u0923 \u0915\u094b, \u091a\u0930\u0923 \u0926\u0930 \u091a\u0930\u0923 \u091f\u094d\u0930\u0948\u0915 \u0915\u0930\u0947\u0902\u0964",
     "hero.subtitle":"LARR \u0905\u0927\u093f\u0928\u093f\u092f\u092e, 2013 \u0915\u0947 \u0935\u093e\u0938\u094d\u0924\u0935\u093f\u0915 \u091a\u0930\u0923\u094b\u0902 \u0915\u0947 \u0905\u0928\u0941\u0938\u093e\u0930 \u0930\u093e\u0937\u094d\u091f\u094d\u0930\u0940\u092f \u0915\u0947\u0938-\u091f\u094d\u0930\u0948\u0915\u093f\u0902\u0917 \u2014 \u092a\u094d\u0930\u093e\u0930\u0902\u092d\u093f\u0915 \u0938\u0930\u094d\u0935\u0947\u0915\u094d\u0937\u0923 \u0938\u0947 \u0915\u092c\u094d\u091c\u093c\u0947 \u0924\u0915, \u0935\u093e\u0938\u094d\u0924\u0935\u093f\u0915 \u0938\u092e\u092f \u092e\u0947\u0902\u0964",
+    "ai.title":"AI \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0935\u093f\u0936\u094d\u0932\u0947\u0937\u0923",
+    "ai.sub":"\u0905\u0927\u093f\u0915\u093e\u0930\u0940 \u0915\u0940 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0915\u0947 \u0932\u093f\u090f AI-\u0938\u0939\u093e\u092f\u0924\u093e \u092a\u094d\u0930\u093e\u092a\u094d\u0924 \u0935\u093f\u0936\u094d\u0932\u0947\u0937\u0923\u0964 \u092f\u0939 \u0915\u0947\u0935\u0932 \u0938\u0932\u093e\u0939\u0915\u093e\u0930\u0940 \u0939\u0948 \u2014 \u092f\u0939 \u0915\u092d\u0940 \u0915\u093f\u0938\u0940 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0915\u094b \u0938\u094d\u0935\u0940\u0915\u0943\u0924, \u0905\u0938\u094d\u0935\u0940\u0915\u0943\u0924 \u092f\u093e \u0924\u092f \u0928\u0939\u0940\u0902 \u0915\u0930\u0924\u093e\u0964 \u0939\u0930 \u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937 \u0915\u0940 \u092a\u0941\u0937\u094d\u091f\u093f \u0905\u0927\u093f\u0915\u093e\u0930\u0940 \u0915\u094b \u0915\u0930\u0928\u0940 \u0939\u094b\u0917\u0940\u0964",
+    "ai.run":"AI \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u091a\u0932\u093e\u090f\u0901",
+    "ai.running":"\u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0915\u093e \u0935\u093f\u0936\u094d\u0932\u0947\u0937\u0923 \u0939\u094b \u0930\u0939\u093e \u0939\u0948\u2026 \u0907\u0938\u092e\u0947\u0902 \u090f\u0915 \u092e\u093f\u0928\u091f \u0924\u0915 \u0932\u0917 \u0938\u0915\u0924\u093e \u0939\u0948\u0964",
+    "ai.notConfigured":"\u0907\u0938 \u0938\u0930\u094d\u0935\u0930 \u092a\u0930 AI \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u0915\u0949\u0928\u094d\u092b\u093c\u093f\u0917\u0930 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964 \u092e\u0948\u0928\u0941\u0905\u0932 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u092a\u094d\u0930\u092d\u093e\u0935\u093f\u0924 \u0928\u0939\u0940\u0902 \u0939\u094b\u0924\u0940\u0964",
+    "ai.status.GREEN":"\u0939\u0930\u093e \u2014 \u0915\u094b\u0908 \u0909\u0932\u094d\u0932\u0947\u0916\u0928\u0940\u092f \u0938\u092e\u0938\u094d\u092f\u093e \u0928\u0939\u0940\u0902",
+    "ai.status.YELLOW":"\u092a\u0940\u0932\u093e \u2014 \u0927\u094d\u092f\u093e\u0928 \u0906\u0935\u0936\u094d\u092f\u0915",
+    "ai.status.RED":"\u0932\u093e\u0932 \u2014 \u0906\u0917\u0947 \u092c\u0922\u093c\u093e\u0928\u0947 \u0938\u0947 \u092a\u0939\u0932\u0947 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0915\u0930\u0947\u0902",
+    "ai.confidence":"\u0935\u093f\u0936\u094d\u0935\u093e\u0938 \u0938\u094d\u0924\u0930",
+    "ai.model":"\u092e\u0949\u0921\u0932",
+    "ai.summary":"\u0938\u093e\u0930\u093e\u0902\u0936",
+    "ai.similar.title":"\u0938\u092e\u093e\u0928 / \u0906\u0938-\u092a\u093e\u0938 \u0915\u0947 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 (\u0928\u093f\u092f\u092e-\u0906\u0927\u093e\u0930\u093f\u0924)",
+    "ai.similar.none":"\u0915\u094b\u0908 \u0938\u092e\u093e\u0928 \u092f\u093e \u0906\u0938-\u092a\u093e\u0938 \u0915\u093e \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0928\u0939\u0940\u0902 \u092e\u093f\u0932\u093e\u0964",
+    "ai.similar.km":"\u0915\u093f\u092e\u0940 \u0926\u0942\u0930",
+    "ai.completeness":"\u092a\u0942\u0930\u094d\u0923\u0924\u093e \u091c\u093e\u0901\u091a",
+    "ai.cstatus.COMPLETE":"\u092a\u0942\u0930\u094d\u0923",
+    "ai.cstatus.WARNING":"\u091a\u0947\u0924\u093e\u0935\u0928\u0940",
+    "ai.cstatus.MISSING":"\u0905\u0928\u0941\u092a\u0932\u092c\u094d\u0927",
+    "ai.cstatus.NOT_APPLICABLE":"\u0932\u093e\u0917\u0942 \u0928\u0939\u0940\u0902",
+    "ai.findings":"\u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937",
+    "ai.noFindings":"\u0915\u094b\u0908 \u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937 \u0928\u0939\u0940\u0902\u0964",
+    "ai.sev.CRITICAL":"\u0917\u0902\u092d\u0940\u0930",
+    "ai.sev.HIGH":"\u0909\u091a\u094d\u091a",
+    "ai.sev.MEDIUM":"\u092e\u0927\u094d\u092f\u092e",
+    "ai.sev.LOW":"\u0928\u093f\u092e\u094d\u0928",
+    "ai.cat.completeness":"\u092a\u0942\u0930\u094d\u0923\u0924\u093e",
+    "ai.cat.financial":"\u0935\u093f\u0924\u094d\u0924\u0940\u092f",
+    "ai.cat.compliance":"\u0905\u0928\u0941\u092a\u093e\u0932\u0928",
+    "ai.cat.gis":"\u091c\u0940\u0906\u0908\u090f\u0938",
+    "ai.cat.document":"\u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c",
+    "ai.cat.duplicate":"\u0921\u0941\u092a\u094d\u0932\u093f\u0915\u0947\u091f",
+    "ai.cat.timeline":"\u0938\u092e\u092f-\u0938\u0940\u092e\u093e",
+    "ai.fstatus.OPEN":"\u0916\u0941\u0932\u093e",
+    "ai.fstatus.ACCEPTED":"\u0938\u094d\u0935\u0940\u0915\u0943\u0924",
+    "ai.fstatus.DISMISSED":"\u0916\u093e\u0930\u093f\u091c",
+    "ai.fstatus.RESOLVED":"\u0939\u0932",
+    "ai.evidence":"\u0938\u093e\u0915\u094d\u0937\u094d\u092f",
+    "ai.recommendation":"\u0938\u0941\u091d\u093e\u0908 \u0917\u0908 \u091c\u093e\u0901\u091a",
+    "ai.commentPh":"\u091f\u093f\u092a\u094d\u092a\u0923\u0940 \u091c\u094b\u0921\u093c\u0947\u0902 (\u0916\u093e\u0930\u093f\u091c \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0906\u0935\u0936\u094d\u092f\u0915)",
+    "ai.accept":"\u0938\u094d\u0935\u0940\u0915\u093e\u0930 \u0915\u0930\u0947\u0902",
+    "ai.dismiss":"\u0916\u093e\u0930\u093f\u091c \u0915\u0930\u0947\u0902",
+    "ai.resolve":"\u0939\u0932 \u0939\u0941\u0906",
+    "ai.reopen":"\u092b\u093f\u0930 \u0938\u0947 \u0916\u094b\u0932\u0947\u0902",
+    "ai.reviewedBy":"\u0938\u092e\u0940\u0915\u094d\u0937\u0915",
+    "ai.history":"\u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u0907\u0924\u093f\u0939\u093e\u0938",
+    "ai.failed":"\u0935\u093f\u092b\u0932",
+    "ai.view":"\u0926\u0947\u0916\u0947\u0902",
+    "ai.none":"\u0907\u0938 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0915\u0947 \u0932\u093f\u090f \u0905\u092d\u0940 \u0924\u0915 \u0915\u094b\u0908 AI \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u0928\u0939\u0940\u0902 \u091a\u0932\u093e\u092f\u093e \u0917\u092f\u093e \u0939\u0948\u0964",
+    "ai.openCount":"{n} \u0916\u0941\u0932\u0947",
+    "ai.langNote":"AI \u0926\u094d\u0935\u093e\u0930\u093e \u092c\u0928\u093e\u092f\u093e \u0917\u092f\u093e \u092a\u093e\u0920 \u0905\u0902\u0917\u094d\u0930\u0947\u091c\u093c\u0940 \u092e\u0947\u0902 \u0926\u093f\u0916\u093e\u092f\u093e \u0917\u092f\u093e \u0939\u0948\u0964",
+    "ai.dismissNeedsComment":"\u0915\u0943\u092a\u092f\u093e \u091f\u093f\u092a\u094d\u092a\u0923\u0940 \u091c\u094b\u0921\u093c\u0947\u0902 \u0915\u093f \u0906\u092a \u092f\u0939 \u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937 \u0915\u094d\u092f\u094b\u0902 \u0916\u093e\u0930\u093f\u091c \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902\u0964",
+    "notif.ai_critical":"AI \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u0928\u0947 \"{title}\" \u092a\u0930 {count} \u0909\u091a\u094d\u091a-\u0917\u0902\u092d\u0940\u0930\u0924\u093e \u0935\u093e\u0932\u0947 \u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937 \u091a\u093f\u0939\u094d\u0928\u093f\u0924 \u0915\u093f\u090f \u2014 \u0905\u0927\u093f\u0915\u093e\u0930\u0940 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0906\u0935\u0936\u094d\u092f\u0915\u0964",
+    "dash.aiFlagged":"AI-\u091a\u093f\u0939\u094d\u0928\u093f\u0924 \u092e\u093e\u092e\u0932\u0947",
+    "dash.aiFlaggedSub":"AI \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u0915\u0947 \u092c\u093e\u0926 \u0938\u092e\u0940\u0915\u094d\u0937\u093e \u0906\u0935\u0936\u094d\u092f\u0915",
+    "notif.ai_completed":"\"{title}\" \u0915\u0947 \u0932\u093f\u090f AI \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928 \u092a\u0942\u0930\u093e \u0939\u0941\u0906: {overall}, {count} \u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937\u0964",
+    "chat.title":"\u092d\u0942\u092e\u093f\u0938\u0947\u0924\u0941 \u0938\u0939\u093e\u092f\u0915",
+    "chat.hint":"\u0907\u0938 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0915\u0947 \u092c\u093e\u0930\u0947 \u092e\u0947\u0902 \u092a\u0942\u091b\u0947\u0902\u0964 \u0909\u0924\u094d\u0924\u0930 \u0915\u0947\u0935\u0932 \u0907\u0938\u0940 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0915\u0947 \u0938\u0939\u0947\u091c\u0947 \u0921\u0947\u091f\u093e (\u0935\u093f\u0935\u0930\u0923, \u0906\u092a\u0924\u094d\u0924\u093f\u092f\u093e\u0901, \u0928\u0935\u0940\u0928\u0924\u092e AI \u092e\u0942\u0932\u094d\u092f\u093e\u0902\u0915\u0928, \u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c\u094b\u0902 \u0915\u0947 \u0928\u093e\u092e) \u092a\u0930 \u0906\u0927\u093e\u0930\u093f\u0924 \u0939\u094b\u0924\u0947 \u0939\u0948\u0902\u0964 \u0938\u0939\u093e\u092f\u0915 \u0915\u0947\u0935\u0932 \u0938\u0932\u093e\u0939 \u0926\u0947\u0924\u093e \u0939\u0948 \u0914\u0930 \u0917\u0932\u0924 \u0939\u094b \u0938\u0915\u0924\u093e \u0939\u0948 \u2014 \u0915\u093e\u0930\u094d\u0930\u0935\u093e\u0908 \u0938\u0947 \u092a\u0939\u0932\u0947 \u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0915\u0930\u0947\u0902\u0964",
+    "chat.placeholder":"\u091c\u0948\u0938\u0947: \u0915\u094c\u0928-\u0938\u0947 \u0928\u093f\u0937\u094d\u0915\u0930\u094d\u0937 \u0905\u092d\u0940 \u0916\u0941\u0932\u0947 \u0939\u0948\u0902?",
+    "chat.send":"\u092a\u0942\u091b\u0947\u0902",
+    "chat.thinking":"\u0938\u094b\u091a \u0930\u0939\u093e \u0939\u0948\u2026",
+    "chat.empty":"\u0905\u092d\u0940 \u0924\u0915 \u0915\u094b\u0908 \u092a\u094d\u0930\u0936\u094d\u0928 \u0928\u0939\u0940\u0902\u0964",
+    "chat.failed":"\u0938\u0939\u093e\u092f\u0915 \u0909\u0924\u094d\u0924\u0930 \u0928\u0939\u0940\u0902 \u0926\u0947 \u0938\u0915\u093e\u0964 \u0915\u0943\u092a\u092f\u093e \u092a\u0941\u0928\u0903 \u092a\u094d\u0930\u092f\u093e\u0938 \u0915\u0930\u0947\u0902\u0964",
+    "np.parcelId":"\u092a\u093e\u0930\u094d\u0938\u0932 \u0906\u0908\u0921\u0940",
+    "np.surveyNumber":"\u0938\u0930\u094d\u0935\u0947 / \u0916\u0938\u0930\u093e \u0938\u0902\u0916\u094d\u092f\u093e",
+    "np.tehsil":"\u0924\u0939\u0938\u0940\u0932",
+    "np.landRecordHint":"\u0935\u0948\u0915\u0932\u094d\u092a\u093f\u0915\u0964 \u092e\u0941\u0915\u094d\u0924 \u092a\u093e\u0920 \u2014 \u0915\u093f\u0938\u0940 \u092d\u0942-\u0905\u092d\u093f\u0932\u0947\u0916 \u092a\u094d\u0930\u0923\u093e\u0932\u0940 \u0938\u0947 \u0928\u0939\u0940\u0902 \u091c\u093e\u0901\u091a\u093e \u0917\u092f\u093e\u0964",
+    "src.label":"\u0921\u0947\u091f\u093e \u0938\u094d\u0930\u094b\u0924",
+    "src.demo":"\u0921\u0947\u092e\u094b \u0921\u0947\u091f\u093e",
+    "src.officer":"\u0905\u0927\u093f\u0915\u093e\u0930\u0940 \u0926\u094d\u0935\u093e\u0930\u093e \u0926\u0930\u094d\u091c (\u0905\u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924)",
+    "src.govt_import":"\u0938\u0930\u0915\u093e\u0930\u0940 \u0906\u092f\u093e\u0924",
+    "src.demoHint":"\u0909\u0926\u093e\u0939\u0930\u0923 \u0921\u0947\u092e\u094b \u0930\u093f\u0915\u0949\u0930\u094d\u0921 \u2014 \u092f\u0939 \u092a\u094d\u0930\u093e\u092e\u093e\u0923\u093f\u0915 \u092d\u0942-\u0905\u092d\u093f\u0932\u0947\u0916 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964",
+    "src.officerHint":"\u0907\u0938 \u0910\u092a \u092e\u0947\u0902 \u091c\u093c\u093f\u0932\u093e \u0905\u0927\u093f\u0915\u093e\u0930\u0940 \u0926\u094d\u0935\u093e\u0930\u093e \u0926\u0930\u094d\u091c\u0964 \u092a\u0939\u091a\u093e\u0928\u0915\u0930\u094d\u0924\u093e \u0914\u0930 \u0928\u093f\u0930\u094d\u0926\u0947\u0936\u093e\u0902\u0915 \u0906\u0927\u093f\u0915\u093e\u0930\u093f\u0915 \u092d\u0942-\u0905\u092d\u093f\u0932\u0947\u0916\u094b\u0902 \u0938\u0947 \u0938\u0924\u094d\u092f\u093e\u092a\u093f\u0924 \u0928\u0939\u0940\u0902 \u0939\u0948\u0902\u0964",
+    "src.govt_importHint":"\u092a\u094d\u0930\u0936\u093e\u0938\u0915 \u0926\u094d\u0935\u093e\u0930\u093e \u0926\u093f\u090f \u0938\u0930\u0915\u093e\u0930\u0940 \u0921\u0947\u091f\u093e\u0938\u0947\u091f \u0938\u0947 \u0932\u094b\u0921 \u0915\u093f\u092f\u093e \u0917\u092f\u093e\u0964",
+    "nav.import":"\u0921\u0947\u091f\u093e \u0906\u092f\u093e\u0924",
+    "imp.title":"\u0938\u0930\u0915\u093e\u0930\u0940 \u0921\u0947\u091f\u093e \u0906\u092f\u093e\u0924",
+    "imp.sub":"\u0915\u0947\u0935\u0932 \u092a\u094d\u0930\u0936\u093e\u0938\u0915\u0964 CSV \u092f\u093e GeoJSON \u092b\u093c\u093e\u0907\u0932 \u0905\u092a\u0932\u094b\u0921 \u0915\u0930\u0947\u0902, \u091c\u093e\u0901\u091a \u0915\u093e \u092a\u0942\u0930\u094d\u0935\u093e\u0935\u0932\u094b\u0915\u0928 \u0926\u0947\u0916\u0947\u0902, \u092b\u093f\u0930 \u0906\u092f\u093e\u0924 \u0915\u0930\u0947\u0902\u0964 \u092e\u094c\u091c\u0942\u0926\u093e \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0915\u092d\u0940 \u0905\u0927\u093f\u0932\u0947\u0916\u093f\u0924 \u0928\u0939\u0940\u0902 \u0939\u094b\u0924\u0947\u0964",
+    "imp.file":"CSV \u092f\u093e GeoJSON \u092b\u093c\u093e\u0907\u0932",
+    "imp.noFile":"\u0915\u094b\u0908 \u092b\u093c\u093e\u0907\u0932 \u0928\u0939\u0940\u0902 \u091a\u0941\u0928\u0940 (\u0905\u0927\u093f\u0915\u0924\u092e ~900 KB, 2000 \u092a\u0902\u0915\u094d\u0924\u093f\u092f\u093e\u0901)\u0964",
+    "imp.tooBig":"\u092b\u093c\u093e\u0907\u0932 \u090f\u0915 \u0906\u092f\u093e\u0924 \u0915\u0947 \u0932\u093f\u090f \u092c\u0939\u0941\u0924 \u092c\u0921\u093c\u0940 \u0939\u0948\u0964 \u0907\u0938\u0947 \u091b\u094b\u091f\u0940 \u092b\u093c\u093e\u0907\u0932\u094b\u0902 \u092e\u0947\u0902 \u092c\u093e\u0901\u091f\u0947\u0902\u0964",
+    "imp.readFail":"\u092b\u093c\u093e\u0907\u0932 \u092a\u0922\u093c\u0940 \u0928\u0939\u0940\u0902 \u091c\u093e \u0938\u0915\u0940\u0964",
+    "imp.source":"\u0921\u0947\u091f\u093e \u0938\u094d\u0930\u094b\u0924 \u091f\u093f\u092a\u094d\u092a\u0923\u0940",
+    "imp.sourcePh":"\u091c\u0948\u0938\u0947: \u092a\u0902\u091c\u093e\u092c \u0930\u093e\u091c\u0938\u094d\u0935 \u0935\u093f\u092d\u093e\u0917 \u0915\u093e \u0905\u0902\u0936, \u0938\u093f\u0924\u0902\u092c\u0930 2026",
+    "imp.cols":"CSV \u0938\u094d\u0924\u0902\u092d: title, purpose, state, district, area, lat, lng (\u0906\u0935\u0936\u094d\u092f\u0915); families, comp, parcel_id, survey_number, tehsil, acquisition_type (\u0935\u0948\u0915\u0932\u094d\u092a\u093f\u0915)\u0964 GeoJSON: Point \u092b\u093c\u0940\u091a\u0930, \u092f\u093e \u092a\u0949\u0932\u0940\u0917\u0949\u0928 (\u0938\u094d\u0925\u093f\u0924\u093f \u0905\u0928\u0941\u092e\u093e\u0928\u093f\u0924); \u092f\u0939\u0940 \u0928\u093e\u092e properties \u092e\u0947\u0902 \u0926\u0947\u0902\u0964",
+    "imp.preview":"\u092a\u0942\u0930\u094d\u0935\u093e\u0935\u0932\u094b\u0915\u0928 (\u0915\u094b\u0908 \u092c\u0926\u0932\u093e\u0935 \u0928\u0939\u0940\u0902)",
+    "imp.run":"\u0935\u0948\u0927 \u092a\u0902\u0915\u094d\u0924\u093f\u092f\u093e\u0901 \u0906\u092f\u093e\u0924 \u0915\u0930\u0947\u0902",
+    "imp.total":"\u092a\u0902\u0915\u094d\u0924\u093f\u092f\u093e\u0901",
+    "imp.valid":"\u0935\u0948\u0927",
+    "imp.rejected":"\u0905\u0938\u094d\u0935\u0940\u0915\u0943\u0924",
+    "imp.dupes":"\u0921\u0941\u092a\u094d\u0932\u093f\u0915\u0947\u091f \u091b\u094b\u0921\u093c\u0947 \u0917\u090f",
+    "imp.previewOnly":"\u0915\u0947\u0935\u0932 \u092a\u0942\u0930\u094d\u0935\u093e\u0935\u0932\u094b\u0915\u0928 \u2014 \u0915\u0941\u091b \u0938\u0939\u0947\u091c\u093e \u0928\u0939\u0940\u0902 \u0917\u092f\u093e\u0964",
+    "imp.done":"\u0906\u092f\u093e\u0924 \u0915\u093f\u090f \u0917\u090f",
+    "imp.approx":"\u092a\u0949\u0932\u0940\u0917\u0949\u0928 \u0938\u0947 \u0928\u093f\u0915\u093e\u0932\u0940 (\u0905\u0928\u0941\u092e\u093e\u0928\u093f\u0924) \u0938\u094d\u0925\u093f\u0924\u093f \u0935\u093e\u0932\u0940 \u092a\u0902\u0915\u094d\u0924\u093f\u092f\u093e\u0901",
+    "imp.first50":"\u092a\u0939\u0932\u0947 50 \u0926\u093f\u0916\u093e\u090f \u0917\u090f \u0939\u0948\u0902\u0964",
+    "imp.failed":"\u0906\u092f\u093e\u0924 \u0935\u093f\u092b\u0932 \u0930\u0939\u093e\u0964",
+    "sync.title":"\u0938\u093f\u0902\u0915 \u0938\u092e\u0938\u094d\u092f\u093e\u090f\u0901",
+    "sync.sub":"\u0907\u0938 \u0921\u093f\u0935\u093e\u0907\u0938 \u092a\u0930 \u0938\u0939\u0947\u091c\u0947 \u0935\u0947 \u0906\u0907\u091f\u092e \u091c\u093f\u0928\u094d\u0939\u0947\u0902 \u0938\u0930\u094d\u0935\u0930 \u0928\u0947 \u0938\u094d\u0935\u0940\u0915\u093e\u0930 \u0928\u0939\u0940\u0902 \u0915\u093f\u092f\u093e\u0964 \u091c\u093c\u0930\u0942\u0930\u0924 \u0939\u094b \u0924\u094b \u0915\u093e\u0930\u0923 \u0920\u0940\u0915 \u0915\u0930\u0947\u0902, \u092b\u093f\u0930 \u092a\u0941\u0928\u0903 \u092a\u094d\u0930\u092f\u093e\u0938 \u0915\u0930\u0947\u0902 \u092f\u093e \u0939\u091f\u093e \u0926\u0947\u0902\u0964",
+    "sync.none":"\u0915\u093f\u0938\u0940 \u092a\u0930 \u0927\u094d\u092f\u093e\u0928 \u0926\u0947\u0928\u0947 \u0915\u0940 \u091c\u093c\u0930\u0942\u0930\u0924 \u0928\u0939\u0940\u0902\u0964",
+    "sync.waiting":"\u0938\u093f\u0902\u0915 \u0915\u0940 \u092a\u094d\u0930\u0924\u0940\u0915\u094d\u0937\u093e \u092e\u0947\u0902 (\u0905\u092a\u0928\u0947 \u0906\u092a \u092a\u0941\u0928\u0903 \u092a\u094d\u0930\u092f\u093e\u0938 \u0939\u094b\u0917\u093e)",
+    "sync.docs":"\u0915\u0924\u093e\u0930\u092c\u0926\u094d\u0927 \u0926\u0938\u094d\u0924\u093e\u0935\u0947\u091c\u093c",
+    "sync.retry":"\u092a\u0941\u0928\u0903 \u092a\u094d\u0930\u092f\u093e\u0938",
+    "sync.discard":"\u0939\u091f\u093e\u090f\u0901",
+    "sync.needAttention":"\u092a\u0930 \u0927\u094d\u092f\u093e\u0928 \u0906\u0935\u0936\u094d\u092f\u0915",
+    "sync.loginAgain":"\u0906\u092a\u0915\u093e \u0938\u0924\u094d\u0930 \u0938\u092e\u093e\u092a\u094d\u0924 \u0939\u094b \u0917\u092f\u093e\u0964 \u092b\u093f\u0930 \u0938\u0947 \u0932\u0949\u0917 \u0907\u0928 \u0915\u0930\u0947\u0902 \u2014 \u0906\u092a\u0915\u093e \u0911\u092b\u093c\u0932\u093e\u0907\u0928 \u0921\u0947\u091f\u093e \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948 \u0914\u0930 \u0938\u093f\u0902\u0915 \u0939\u094b\u0917\u093e\u0964",
+    "sync.confirmDiscard":"\u0907\u0938 \u0906\u0907\u091f\u092e \u0915\u094b \u0938\u094d\u0925\u093e\u092f\u0940 \u0930\u0942\u092a \u0938\u0947 \u0939\u091f\u093e\u090f\u0901? \u092f\u0939 \u0938\u0930\u094d\u0935\u0930 \u0924\u0915 \u0928\u0939\u0940\u0902 \u092a\u0939\u0941\u0901\u091a\u093e \u0939\u0948\u0964",
+    "err.unexpected":"\u0915\u0941\u091b \u0917\u0921\u093c\u092c\u0921\u093c \u0939\u094b \u0917\u0908\u0964 \u0915\u0943\u092a\u092f\u093e \u092a\u0941\u0928\u0903 \u092a\u094d\u0930\u092f\u093e\u0938 \u0915\u0930\u0947\u0902; \u092f\u0926\u093f \u092c\u093e\u0930-\u092c\u093e\u0930 \u0939\u094b \u0924\u094b \u092a\u0947\u091c \u0930\u0940\u0932\u094b\u0921 \u0915\u0930\u0947\u0902\u0964",
+    "common.showMore":"\u0914\u0930 \u0926\u093f\u0916\u093e\u090f\u0901",
+    "demo.all":"\u092a\u094d\u0930\u0926\u0930\u094d\u0936\u0928 \u0921\u0947\u091f\u093e: \u092f\u0939\u093e\u0901 \u0926\u093f\u0916\u093e\u090f \u0938\u092d\u0940 \u0930\u093f\u0915\u0949\u0930\u094d\u0921 \u0909\u0926\u093e\u0939\u0930\u0923 \u092e\u093e\u0924\u094d\u0930 \u0939\u0948\u0902 \u0914\u0930 \u092a\u094d\u0930\u093e\u092e\u093e\u0923\u093f\u0915 \u092d\u0942-\u0905\u092d\u093f\u0932\u0947\u0916 \u0928\u0939\u0940\u0902 \u0939\u0948\u0902\u0964",
+    "demo.some":"\u092f\u0939\u093e\u0901 \u0926\u093f\u0916\u093e\u090f \u0915\u0941\u091b \u0930\u093f\u0915\u0949\u0930\u094d\u0921 \u092a\u094d\u0930\u0926\u0930\u094d\u0936\u0928 \u0921\u0947\u091f\u093e \u0939\u0948\u0902 (\u0939\u0930 \u092e\u093e\u092e\u0932\u0947 \u092a\u0930 \"\u0921\u0947\u092e\u094b \u0921\u0947\u091f\u093e\" \u0905\u0902\u0915\u093f\u0924), \u092a\u094d\u0930\u093e\u092e\u093e\u0923\u093f\u0915 \u092d\u0942-\u0905\u092d\u093f\u0932\u0947\u0916 \u0928\u0939\u0940\u0902\u0964"
   },
   pa: {
     "nav.dashboard":"\u0a21\u0a48\u0a38\u0a3c\u0a2c\u0a4b\u0a30\u0a21",
@@ -1138,6 +1383,114 @@ const I18N = {
     "hero.govLine":"\u0a2a\u0a47\u0a02\u0a21\u0a42 \u0a35\u0a3f\u0a15\u0a3e\u0a38 \u0a2e\u0a70\u0a24\u0a30\u0a3e\u0a32\u0a3e \u00b7 \u0a2d\u0a3e\u0a30\u0a24 \u0a38\u0a30\u0a15\u0a3e\u0a30",
     "hero.headline":"\u0a39\u0a30 \u0a1c\u0a3c\u0a2e\u0a40\u0a28 \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24\u0a40 \u0a28\u0a42\u0a70, \u0a2a\u0a5c\u0a3e\u0a05 \u0a26\u0a30 \u0a2a\u0a5c\u0a3e\u0a05 \u0a1f\u0a30\u0a48\u0a15 \u0a15\u0a30\u0a4b\u0964",
     "hero.subtitle":"LARR \u0a10\u0a15\u0a1f, 2013 \u0a26\u0a47 \u0a05\u0a38\u0a32 \u0a2a\u0a5c\u0a3e\u0a35\u0a3e\u0a02 \u0a05\u0a28\u0a41\u0a38\u0a3e\u0a30 \u0a30\u0a3e\u0a38\u0a3c\u0a1f\u0a30\u0a40 \u0a15\u0a47\u0a38-\u0a1f\u0a30\u0a48\u0a15\u0a3f\u0a70\u0a17 \u2014 \u0a38\u0a3c\u0a41\u0a30\u0a42\u0a06\u0a24\u0a40 \u0a38\u0a30\u0a35\u0a47\u0a16\u0a23 \u0a24\u0a4b\u0a02 \u0a15\u0a2c\u0a1c\u0a3c\u0a47 \u0a24\u0a71\u0a15, \u0a05\u0a38\u0a32 \u0a38\u0a2e\u0a47\u0a02 \u0a35\u0a3f\u0a71\u0a1a\u0964",
+    "ai.title":"AI \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a35\u0a3f\u0a38\u0a3c\u0a32\u0a47\u0a38\u0a3c\u0a23",
+    "ai.sub":"\u0a05\u0a27\u0a3f\u0a15\u0a3e\u0a30\u0a40 \u0a26\u0a40 \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a32\u0a08 AI-\u0a38\u0a39\u0a3e\u0a07\u0a24\u0a3e \u0a2a\u0a4d\u0a30\u0a3e\u0a2a\u0a24 \u0a35\u0a3f\u0a38\u0a3c\u0a32\u0a47\u0a38\u0a3c\u0a23\u0964 \u0a07\u0a39 \u0a38\u0a3f\u0a30\u0a2b\u0a3c \u0a38\u0a32\u0a3e\u0a39\u0a15\u0a3e\u0a30\u0a40 \u0a39\u0a48 \u2014 \u0a07\u0a39 \u0a15\u0a26\u0a47 \u0a15\u0a3f\u0a38\u0a47 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a28\u0a42\u0a70 \u0a2e\u0a28\u0a1c\u0a3c\u0a42\u0a30, \u0a30\u0a71\u0a26 \u0a1c\u0a3e\u0a02 \u0a24\u0a48\u0a05 \u0a28\u0a39\u0a40\u0a02 \u0a15\u0a30\u0a26\u0a3e\u0964 \u0a39\u0a30 \u0a28\u0a24\u0a40\u0a1c\u0a47 \u0a26\u0a40 \u0a2a\u0a41\u0a38\u0a3c\u0a1f\u0a40 \u0a05\u0a27\u0a3f\u0a15\u0a3e\u0a30\u0a40 \u0a28\u0a42\u0a70 \u0a15\u0a30\u0a28\u0a40 \u0a39\u0a4b\u0a35\u0a47\u0a17\u0a40\u0964",
+    "ai.run":"AI \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a1a\u0a32\u0a3e\u0a13",
+    "ai.running":"\u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a26\u0a3e \u0a35\u0a3f\u0a38\u0a3c\u0a32\u0a47\u0a38\u0a3c\u0a23 \u0a39\u0a4b \u0a30\u0a3f\u0a39\u0a3e \u0a39\u0a48\u2026 \u0a07\u0a38 \u0a35\u0a3f\u0a71\u0a1a \u0a07\u0a71\u0a15 \u0a2e\u0a3f\u0a70\u0a1f \u0a24\u0a71\u0a15 \u0a32\u0a71\u0a17 \u0a38\u0a15\u0a26\u0a3e \u0a39\u0a48\u0964",
+    "ai.notConfigured":"\u0a07\u0a38 \u0a38\u0a30\u0a35\u0a30 '\u0a24\u0a47 AI \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a38\u0a70\u0a30\u0a1a\u0a3f\u0a24 \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a48\u0964 \u0a2e\u0a48\u0a28\u0a41\u0a05\u0a32 \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a2a\u0a4d\u0a30\u0a2d\u0a3e\u0a35\u0a3f\u0a24 \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a41\u0a70\u0a26\u0a40\u0964",
+    "ai.status.GREEN":"\u0a39\u0a30\u0a3e \u2014 \u0a15\u0a4b\u0a08 \u0a16\u0a3c\u0a3e\u0a38 \u0a38\u0a2e\u0a71\u0a38\u0a3f\u0a06 \u0a28\u0a39\u0a40\u0a02",
+    "ai.status.YELLOW":"\u0a2a\u0a40\u0a32\u0a3e \u2014 \u0a27\u0a3f\u0a06\u0a28 \u0a26\u0a40 \u0a32\u0a4b\u0a5c",
+    "ai.status.RED":"\u0a32\u0a3e\u0a32 \u2014 \u0a05\u0a71\u0a17\u0a47 \u0a35\u0a27\u0a3e\u0a09\u0a23 \u0a24\u0a4b\u0a02 \u0a2a\u0a39\u0a3f\u0a32\u0a3e\u0a02 \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a15\u0a30\u0a4b",
+    "ai.confidence":"\u0a2d\u0a30\u0a4b\u0a38\u0a47 \u0a26\u0a3e \u0a2a\u0a71\u0a27\u0a30",
+    "ai.model":"\u0a2e\u0a3e\u0a21\u0a32",
+    "ai.summary":"\u0a38\u0a3e\u0a30",
+    "ai.similar.title":"\u0a38\u0a2e\u0a3e\u0a28 / \u0a28\u0a47\u0a5c\u0a32\u0a47 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 (\u0a28\u0a3f\u0a2f\u0a2e-\u0a06\u0a27\u0a3e\u0a30\u0a3f\u0a24)",
+    "ai.similar.none":"\u0a15\u0a4b\u0a08 \u0a38\u0a2e\u0a3e\u0a28 \u0a1c\u0a3e\u0a02 \u0a28\u0a47\u0a5c\u0a32\u0a3e \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a28\u0a39\u0a40\u0a02 \u0a2e\u0a3f\u0a32\u0a3f\u0a06\u0964",
+    "ai.similar.km":"\u0a15\u0a3f\u0a32\u0a4b\u0a2e\u0a40\u0a1f\u0a30 \u0a26\u0a42\u0a30",
+    "ai.completeness":"\u0a38\u0a70\u0a2a\u0a42\u0a30\u0a28\u0a24\u0a3e \u0a1c\u0a3e\u0a02\u0a1a",
+    "ai.cstatus.COMPLETE":"\u0a38\u0a70\u0a2a\u0a42\u0a30\u0a28",
+    "ai.cstatus.WARNING":"\u0a1a\u0a47\u0a24\u0a3e\u0a35\u0a28\u0a40",
+    "ai.cstatus.MISSING":"\u0a17\u0a48\u0a30-\u0a39\u0a3e\u0a1c\u0a3c\u0a30",
+    "ai.cstatus.NOT_APPLICABLE":"\u0a32\u0a3e\u0a17\u0a42 \u0a28\u0a39\u0a40\u0a02",
+    "ai.findings":"\u0a28\u0a24\u0a40\u0a1c\u0a47",
+    "ai.noFindings":"\u0a15\u0a4b\u0a08 \u0a28\u0a24\u0a40\u0a1c\u0a3e \u0a28\u0a39\u0a40\u0a02\u0964",
+    "ai.sev.CRITICAL":"\u0a17\u0a70\u0a2d\u0a40\u0a30",
+    "ai.sev.HIGH":"\u0a09\u0a71\u0a1a",
+    "ai.sev.MEDIUM":"\u0a26\u0a30\u0a2e\u0a3f\u0a06\u0a28\u0a3e",
+    "ai.sev.LOW":"\u0a18\u0a71\u0a1f",
+    "ai.cat.completeness":"\u0a38\u0a70\u0a2a\u0a42\u0a30\u0a28\u0a24\u0a3e",
+    "ai.cat.financial":"\u0a35\u0a3f\u0a71\u0a24\u0a40",
+    "ai.cat.compliance":"\u0a2a\u0a3e\u0a32\u0a23\u0a3e",
+    "ai.cat.gis":"\u0a1c\u0a40\u0a06\u0a08\u0a10\u0a38",
+    "ai.cat.document":"\u0a26\u0a38\u0a24\u0a3e\u0a35\u0a47\u0a1c\u0a3c",
+    "ai.cat.duplicate":"\u0a21\u0a41\u0a2a\u0a32\u0a40\u0a15\u0a47\u0a1f",
+    "ai.cat.timeline":"\u0a38\u0a2e\u0a3e\u0a02-\u0a38\u0a40\u0a2e\u0a3e",
+    "ai.fstatus.OPEN":"\u0a16\u0a41\u0a71\u0a32\u0a4d\u0a39\u0a3e",
+    "ai.fstatus.ACCEPTED":"\u0a2e\u0a28\u0a1c\u0a3c\u0a42\u0a30",
+    "ai.fstatus.DISMISSED":"\u0a16\u0a3e\u0a30\u0a1c",
+    "ai.fstatus.RESOLVED":"\u0a39\u0a71\u0a32",
+    "ai.evidence":"\u0a38\u0a2c\u0a42\u0a24",
+    "ai.recommendation":"\u0a38\u0a41\u0a1d\u0a3e\u0a08 \u0a17\u0a08 \u0a1c\u0a3e\u0a02\u0a1a",
+    "ai.commentPh":"\u0a1f\u0a3f\u0a71\u0a2a\u0a23\u0a40 \u0a1c\u0a4b\u0a5c\u0a4b (\u0a16\u0a3e\u0a30\u0a1c \u0a15\u0a30\u0a28 \u0a32\u0a08 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a40)",
+    "ai.accept":"\u0a38\u0a35\u0a40\u0a15\u0a3e\u0a30 \u0a15\u0a30\u0a4b",
+    "ai.dismiss":"\u0a16\u0a3e\u0a30\u0a1c \u0a15\u0a30\u0a4b",
+    "ai.resolve":"\u0a39\u0a71\u0a32 \u0a39\u0a4b\u0a07\u0a06",
+    "ai.reopen":"\u0a2e\u0a41\u0a5c \u0a16\u0a4b\u0a32\u0a4d\u0a39\u0a4b",
+    "ai.reviewedBy":"\u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a05\u0a15",
+    "ai.history":"\u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a07\u0a24\u0a3f\u0a39\u0a3e\u0a38",
+    "ai.failed":"\u0a05\u0a38\u0a2b\u0a32",
+    "ai.view":"\u0a35\u0a47\u0a16\u0a4b",
+    "ai.none":"\u0a07\u0a38 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a32\u0a08 \u0a39\u0a3e\u0a32\u0a47 \u0a24\u0a71\u0a15 \u0a15\u0a4b\u0a08 AI \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a28\u0a39\u0a40\u0a02 \u0a1a\u0a32\u0a3e\u0a07\u0a06 \u0a17\u0a3f\u0a06\u0964",
+    "ai.openCount":"{n} \u0a16\u0a41\u0a71\u0a32\u0a4d\u0a39\u0a47",
+    "ai.langNote":"AI \u0a35\u0a71\u0a32\u0a4b\u0a02 \u0a2c\u0a23\u0a3e\u0a07\u0a06 \u0a2a\u0a3e\u0a20 \u0a05\u0a70\u0a17\u0a30\u0a47\u0a1c\u0a3c\u0a40 \u0a35\u0a3f\u0a71\u0a1a \u0a26\u0a3f\u0a16\u0a3e\u0a07\u0a06 \u0a17\u0a3f\u0a06 \u0a39\u0a48\u0964",
+    "ai.dismissNeedsComment":"\u0a15\u0a3f\u0a30\u0a2a\u0a3e \u0a15\u0a30\u0a15\u0a47 \u0a1f\u0a3f\u0a71\u0a2a\u0a23\u0a40 \u0a1c\u0a4b\u0a5c\u0a4b \u0a15\u0a3f \u0a24\u0a41\u0a38\u0a40\u0a02 \u0a07\u0a39 \u0a28\u0a24\u0a40\u0a1c\u0a3e \u0a15\u0a3f\u0a09\u0a02 \u0a16\u0a3e\u0a30\u0a1c \u0a15\u0a30 \u0a30\u0a39\u0a47 \u0a39\u0a4b\u0964",
+    "notif.ai_critical":"AI \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a28\u0a47 \"{title}\" '\u0a24\u0a47 {count} \u0a09\u0a71\u0a1a-\u0a17\u0a70\u0a2d\u0a40\u0a30\u0a24\u0a3e \u0a35\u0a3e\u0a32\u0a47 \u0a28\u0a24\u0a40\u0a1c\u0a47 \u0a1a\u0a3f\u0a70\u0a28\u0a4d\u0a39\u0a3f\u0a24 \u0a15\u0a40\u0a24\u0a47 \u2014 \u0a05\u0a27\u0a3f\u0a15\u0a3e\u0a30\u0a40 \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a40\u0964",
+    "dash.aiFlagged":"AI-\u0a1a\u0a3f\u0a70\u0a28\u0a4d\u0a39\u0a3f\u0a24 \u0a15\u0a47\u0a38",
+    "dash.aiFlaggedSub":"AI \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a24\u0a4b\u0a02 \u0a2c\u0a3e\u0a05\u0a26 \u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a40",
+    "notif.ai_completed":"\"{title}\" \u0a32\u0a08 AI \u0a2e\u0a41\u0a32\u0a3e\u0a02\u0a15\u0a23 \u0a2a\u0a42\u0a30\u0a3e \u0a39\u0a4b\u0a07\u0a06: {overall}, {count} \u0a28\u0a24\u0a40\u0a1c\u0a47\u0964",
+    "chat.title":"\u0a2d\u0a42\u0a2e\u0a40\u0a38\u0a47\u0a24\u0a42 \u0a38\u0a39\u0a3e\u0a07\u0a15",
+    "chat.hint":"\u0a07\u0a38 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a2c\u0a3e\u0a30\u0a47 \u0a2a\u0a41\u0a71\u0a1b\u0a4b\u0a05\u0a3e\u0a02 \u0a1c\u0a35\u0a3e\u0a2c \u0a38\u0a3f\u0a30\u0a2b\u0a3c \u0a07\u0a38 \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a26\u0a47 \u0a38\u0a70\u0a2d\u0a3e\u0a32\u0a47 \u0a21\u0a47\u0a1f\u0a3e \u0a09\u0a71\u0a24\u0a47 \u0a06\u0a27\u0a3e\u0a30\u0a3f\u0a24 \u0a39\u0a41\u0a70\u0a26\u0a47 \u0a39\u0a28\u0964 \u0a38\u0a39\u0a3e\u0a07\u0a15 \u0a38\u0a3f\u0a30\u0a2b\u0a3c \u0a38\u0a32\u0a3e\u0a39 \u0a26\u0a3f\u0a70\u0a26\u0a3e \u0a39\u0a48 \u0a05\u0a24\u0a47 \u0a17\u0a32\u0a24 \u0a39\u0a4b \u0a38\u0a15\u0a26\u0a3e \u0a39\u0a48 \u2014 \u0a15\u0a3e\u0a30\u0a35\u0a3e\u0a08 \u0a24\u0a4b\u0a02 \u0a2a\u0a39\u0a3f\u0a32\u0a3e\u0a02 \u0a2a\u0a41\u0a38\u0a3c\u0a1f\u0a40 \u0a15\u0a30\u0a4b\u0964",
+    "chat.placeholder":"\u0a1c\u0a3f\u0a35\u0a47\u0a02: \u0a15\u0a3f\u0a39\u0a5c\u0a47 \u0a28\u0a24\u0a40\u0a1c\u0a47 \u0a05\u0a1c\u0a47 \u0a16\u0a41\u0a71\u0a32\u0a4d\u0a39\u0a47 \u0a39\u0a28?",
+    "chat.send":"\u0a2a\u0a41\u0a71\u0a1b\u0a4b",
+    "chat.thinking":"\u0a38\u0a4b\u0a1a \u0a30\u0a3f\u0a39\u0a3e \u0a39\u0a48\u2026",
+    "chat.empty":"\u0a05\u0a1c\u0a47 \u0a15\u0a4b\u0a08 \u0a38\u0a35\u0a3e\u0a32 \u0a28\u0a39\u0a40\u0a02\u0964",
+    "chat.failed":"\u0a38\u0a39\u0a3e\u0a07\u0a15 \u0a1c\u0a35\u0a3e\u0a2c \u0a28\u0a39\u0a40\u0a02 \u0a26\u0a47 \u0a38\u0a15\u0a3f\u0a06\u0964 \u0a15\u0a3f\u0a30\u0a2a\u0a3e \u0a15\u0a30\u0a15\u0a47 \u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a15\u0a4b\u0a38\u0a3c\u0a3f\u0a38\u0a3c \u0a15\u0a30\u0a4b\u0964",
+    "np.parcelId":"\u0a2a\u0a3e\u0a30\u0a38\u0a32 \u0a06\u0a08\u0a21\u0a40",
+    "np.surveyNumber":"\u0a38\u0a30\u0a35\u0a47 / \u0a16\u0a38\u0a30\u0a3e \u0a28\u0a70\u0a2c\u0a30",
+    "np.tehsil":"\u0a24\u0a39\u0a3f\u0a38\u0a40\u0a32",
+    "np.landRecordHint":"\u0a35\u0a3f\u0a15\u0a32\u0a2a\u0a3f\u0a15\u0964 \u0a16\u0a41\u0a71\u0a32\u0a4d\u0a39\u0a3e \u0a1f\u0a48\u0a15\u0a38\u0a1f \u2014 \u0a15\u0a3f\u0a38\u0a47 \u0a2d\u0a42-\u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a38\u0a3f\u0a38\u0a1f\u0a2e \u0a28\u0a3e\u0a32 \u0a28\u0a39\u0a40\u0a02 \u0a2a\u0a30\u0a16\u0a3f\u0a06 \u0a17\u0a3f\u0a06\u0964",
+    "src.label":"\u0a21\u0a47\u0a1f\u0a3e \u0a38\u0a30\u0a4b\u0a24",
+    "src.demo":"\u0a21\u0a48\u0a2e\u0a4b \u0a21\u0a47\u0a1f\u0a3e",
+    "src.officer":"\u0a05\u0a2b\u0a38\u0a30 \u0a35\u0a32\u0a4b\u0a02 \u0a26\u0a30\u0a1c (\u0a05\u0a23-\u0a2a\u0a5c\u0a24\u0a3e\u0a32\u0a3f\u0a06)",
+    "src.govt_import":"\u0a38\u0a30\u0a15\u0a3e\u0a30\u0a40 \u0a06\u0a2f\u0a3e\u0a24",
+    "src.demoHint":"\u0a2e\u0a3f\u0a38\u0a3e\u0a32\u0a40 \u0a21\u0a48\u0a2e\u0a4b \u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u2014 \u0a2a\u0a4d\u0a30\u0a2e\u0a3e\u0a23\u0a3f\u0a15 \u0a2d\u0a42-\u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a28\u0a39\u0a40\u0a02\u0964",
+    "src.officerHint":"\u0a07\u0a38 \u0a10\u0a2a \u0a35\u0a3f\u0a71\u0a1a \u0a1c\u0a3c\u0a3f\u0a32\u0a4d\u0a39\u0a3e \u0a05\u0a2b\u0a38\u0a30 \u0a35\u0a32\u0a4b\u0a02 \u0a26\u0a30\u0a1c\u0964 \u0a2a\u0a1b\u0a3e\u0a23\u0a15 \u0a05\u0a24\u0a47 \u0a15\u0a4b\u0a06\u0a30\u0a21\u0a40\u0a28\u0a47\u0a1f \u0a05\u0a27\u0a3f\u0a15\u0a3e\u0a30\u0a24 \u0a2d\u0a42-\u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a28\u0a3e\u0a32 \u0a2a\u0a5c\u0a24\u0a3e\u0a32\u0a47 \u0a28\u0a39\u0a40\u0a02 \u0a17\u0a0f\u0964",
+    "src.govt_importHint":"\u0a2a\u0a4d\u0a30\u0a38\u0a3c\u0a3e\u0a38\u0a15 \u0a35\u0a32\u0a4b\u0a02 \u0a26\u0a3f\u0a71\u0a24\u0a47 \u0a38\u0a30\u0a15\u0a3e\u0a30\u0a40 \u0a21\u0a47\u0a1f\u0a3e\u0a38\u0a48\u0a71\u0a1f \u0a24\u0a4b\u0a02 \u0a32\u0a4b\u0a21 \u0a15\u0a40\u0a24\u0a3e \u0a17\u0a3f\u0a06\u0964",
+    "nav.import":"\u0a21\u0a47\u0a1f\u0a3e \u0a06\u0a2f\u0a3e\u0a24",
+    "imp.title":"\u0a38\u0a30\u0a15\u0a3e\u0a30\u0a40 \u0a21\u0a47\u0a1f\u0a3e \u0a06\u0a2f\u0a3e\u0a24",
+    "imp.sub":"\u0a38\u0a3f\u0a30\u0a2b\u0a3c \u0a2a\u0a4d\u0a30\u0a38\u0a3c\u0a3e\u0a38\u0a15\u0964 CSV \u0a1c\u0a3e\u0a02 GeoJSON \u0a2b\u0a3c\u0a3e\u0a08\u0a32 \u0a05\u0a71\u0a2a\u0a32\u0a4b\u0a21 \u0a15\u0a30\u0a4b, \u0a1c\u0a3e\u0a02\u0a1a \u0a26\u0a3e \u0a1d\u0a32\u0a15 \u0a35\u0a47\u0a16\u0a4b, \u0a2b\u0a3f\u0a30 \u0a06\u0a2f\u0a3e\u0a24 \u0a15\u0a30\u0a4b\u0964 \u0a2e\u0a4c\u0a1c\u0a42\u0a26\u0a3e \u0a2a\u0a4d\u0a30\u0a38\u0a24\u0a3e\u0a35 \u0a15\u0a26\u0a47 \u0a28\u0a39\u0a40\u0a02 \u0a2c\u0a26\u0a32\u0a47 \u0a1c\u0a3e\u0a02\u0a26\u0a47\u0964",
+    "imp.file":"CSV \u0a1c\u0a3e\u0a02 GeoJSON \u0a2b\u0a3c\u0a3e\u0a08\u0a32",
+    "imp.noFile":"\u0a15\u0a4b\u0a08 \u0a2b\u0a3c\u0a3e\u0a08\u0a32 \u0a28\u0a39\u0a40\u0a02 \u0a1a\u0a41\u0a23\u0a40 (\u0a35\u0a71\u0a27 \u0a24\u0a4b\u0a02 \u0a35\u0a71\u0a27 ~900 KB, 2000 \u0a15\u0a24\u0a3e\u0a30\u0a3e\u0a02)\u0964",
+    "imp.tooBig":"\u0a2b\u0a3c\u0a3e\u0a08\u0a32 \u0a07\u0a71\u0a15 \u0a06\u0a2f\u0a3e\u0a24 \u0a32\u0a08 \u0a2c\u0a39\u0a41\u0a24 \u0a35\u0a71\u0a21\u0a40 \u0a39\u0a48\u0964 \u0a07\u0a38\u0a28\u0a42\u0a70 \u0a1b\u0a4b\u0a1f\u0a40\u0a06\u0a02 \u0a2b\u0a3c\u0a3e\u0a08\u0a32\u0a3e\u0a02 \u0a35\u0a3f\u0a71\u0a1a \u0a35\u0a70\u0a21\u0a4b\u0964",
+    "imp.readFail":"\u0a2b\u0a3c\u0a3e\u0a08\u0a32 \u0a2a\u0a5c\u0a4d\u0a39\u0a40 \u0a28\u0a39\u0a40\u0a02 \u0a1c\u0a3e \u0a38\u0a15\u0a40\u0964",
+    "imp.source":"\u0a21\u0a47\u0a1f\u0a3e \u0a38\u0a30\u0a4b\u0a24 \u0a28\u0a4b\u0a1f",
+    "imp.sourcePh":"\u0a1c\u0a3f\u0a35\u0a47\u0a02: \u0a2a\u0a70\u0a1c\u0a3e\u0a2c \u0a2e\u0a3e\u0a32 \u0a35\u0a3f\u0a2d\u0a3e\u0a17 \u0a26\u0a3e \u0a05\u0a70\u0a38\u0a3c, \u0a38\u0a24\u0a70\u0a2c\u0a30 2026",
+    "imp.cols":"CSV \u0a15\u0a3e\u0a32\u0a2e: title, purpose, state, district, area, lat, lng (\u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a47); families, comp, parcel_id, survey_number, tehsil, acquisition_type (\u0a35\u0a3f\u0a15\u0a32\u0a2a\u0a3f\u0a15)\u0964 GeoJSON: Point \u0a2b\u0a40\u0a1a\u0a30, \u0a1c\u0a3e\u0a02 \u0a2a\u0a4b\u0a32\u0a40\u0a17\u0a28 (\u0a38\u0a25\u0a3f\u0a24\u0a40 \u0a05\u0a28\u0a41\u0a2e\u0a3e\u0a28\u0a3f\u0a24); \u0a07\u0a39\u0a40 \u0a28\u0a3e\u0a2e properties \u0a35\u0a3f\u0a71\u0a1a \u0a26\u0a3f\u0a13\u0964",
+    "imp.preview":"\u0a1d\u0a32\u0a15 (\u0a15\u0a4b\u0a08 \u0a2c\u0a26\u0a32\u0a3e\u0a05 \u0a28\u0a39\u0a40\u0a02)",
+    "imp.run":"\u0a1c\u0a3e\u0a07\u0a1c\u0a3c \u0a15\u0a24\u0a3e\u0a30\u0a3e\u0a02 \u0a06\u0a2f\u0a3e\u0a24 \u0a15\u0a30\u0a4b",
+    "imp.total":"\u0a15\u0a24\u0a3e\u0a30\u0a3e\u0a02",
+    "imp.valid":"\u0a1c\u0a3e\u0a07\u0a1c\u0a3c",
+    "imp.rejected":"\u0a30\u0a71\u0a26",
+    "imp.dupes":"\u0a21\u0a41\u0a2a\u0a32\u0a40\u0a15\u0a47\u0a1f \u0a1b\u0a71\u0a21\u0a47 \u0a17\u0a0f",
+    "imp.previewOnly":"\u0a38\u0a3f\u0a30\u0a2b\u0a3c \u0a1d\u0a32\u0a15 \u2014 \u0a15\u0a41\u0a1d \u0a38\u0a70\u0a2d\u0a3e\u0a32\u0a3f\u0a06 \u0a28\u0a39\u0a40\u0a02 \u0a17\u0a3f\u0a06\u0964",
+    "imp.done":"\u0a06\u0a2f\u0a3e\u0a24 \u0a15\u0a40\u0a24\u0a47",
+    "imp.approx":"\u0a2a\u0a4b\u0a32\u0a40\u0a17\u0a28 \u0a24\u0a4b\u0a02 \u0a15\u0a71\u0a22\u0a40 (\u0a05\u0a28\u0a41\u0a2e\u0a3e\u0a28\u0a3f\u0a24) \u0a38\u0a25\u0a3f\u0a24\u0a40 \u0a35\u0a3e\u0a32\u0a40\u0a06\u0a02 \u0a15\u0a24\u0a3e\u0a30\u0a3e\u0a02",
+    "imp.first50":"\u0a2a\u0a39\u0a3f\u0a32\u0a40\u0a06\u0a02 50 \u0a26\u0a3f\u0a16\u0a3e\u0a08\u0a06\u0a02 \u0a17\u0a08\u0a06\u0a02 \u0a39\u0a28\u0964",
+    "imp.failed":"\u0a06\u0a2f\u0a3e\u0a24 \u0a05\u0a38\u0a2b\u0a32 \u0a30\u0a3f\u0a39\u0a3e\u0964",
+    "sync.title":"\u0a38\u0a3f\u0a70\u0a15 \u0a38\u0a2e\u0a71\u0a38\u0a3f\u0a06\u0a35\u0a3e\u0a02",
+    "sync.sub":"\u0a07\u0a38 \u0a21\u0a3f\u0a35\u0a3e\u0a08\u0a38 \u0a24\u0a47 \u0a38\u0a70\u0a2d\u0a3e\u0a32\u0a40\u0a06\u0a02 \u0a09\u0a39 \u0a06\u0a08\u0a1f\u0a2e\u0a3e\u0a02 \u0a1c\u0a4b \u0a38\u0a30\u0a35\u0a30 \u0a28\u0a47 \u0a38\u0a35\u0a40\u0a15\u0a3e\u0a30 \u0a28\u0a39\u0a40\u0a02 \u0a15\u0a40\u0a24\u0a40\u0a06\u0a02\u0964 \u0a32\u0a4b\u0a5c \u0a39\u0a4b\u0a35\u0a47 \u0a24\u0a3e\u0a02 \u0a15\u0a3e\u0a30\u0a28 \u0a20\u0a40\u0a15 \u0a15\u0a30\u0a4b, \u0a2b\u0a3f\u0a30 \u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a15\u0a4b\u0a38\u0a3c\u0a3f\u0a38\u0a3c \u0a15\u0a30\u0a4b \u0a1c\u0a3e\u0a02 \u0a39\u0a1f\u0a3e \u0a26\u0a3f\u0a13\u0964",
+    "sync.none":"\u0a15\u0a3f\u0a38\u0a47 \u0a35\u0a71\u0a32 \u0a27\u0a3f\u0a06\u0a28 \u0a26\u0a40 \u0a32\u0a4b\u0a5c \u0a28\u0a39\u0a40\u0a02\u0964",
+    "sync.waiting":"\u0a38\u0a3f\u0a70\u0a15 \u0a26\u0a40 \u0a09\u0a21\u0a40\u0a15 \u0a35\u0a3f\u0a71\u0a1a (\u0a06\u0a2a\u0a23\u0a47 \u0a06\u0a2a \u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a15\u0a4b\u0a38\u0a3c\u0a3f\u0a38\u0a3c \u0a39\u0a4b\u0a35\u0a47\u0a17\u0a40)",
+    "sync.docs":"\u0a15\u0a24\u0a3e\u0a30 \u0a35\u0a3f\u0a71\u0a1a \u0a26\u0a38\u0a24\u0a3e\u0a35\u0a47\u0a1c\u0a3c",
+    "sync.retry":"\u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a15\u0a4b\u0a38\u0a3c\u0a3f\u0a38\u0a3c",
+    "sync.discard":"\u0a39\u0a1f\u0a3e\u0a13",
+    "sync.needAttention":"\u0a35\u0a71\u0a32 \u0a27\u0a3f\u0a06\u0a28 \u0a32\u0a4b\u0a5c\u0a40\u0a02\u0a26\u0a3e",
+    "sync.loginAgain":"\u0a24\u0a41\u0a39\u0a3e\u0a21\u0a3e \u0a38\u0a48\u0a38\u0a3c\u0a28 \u0a2e\u0a41\u0a71\u0a15 \u0a17\u0a3f\u0a06\u0964 \u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a32\u0a4c\u0a17 \u0a07\u0a28 \u0a15\u0a30\u0a4b \u2014 \u0a24\u0a41\u0a39\u0a3e\u0a21\u0a3e \u0a06\u0a2b\u0a3c\u0a32\u0a3e\u0a08\u0a28 \u0a21\u0a47\u0a1f\u0a3e \u0a38\u0a41\u0a30\u0a71\u0a16\u0a3f\u0a05\u0a24 \u0a39\u0a48 \u0a05\u0a24\u0a47 \u0a38\u0a3f\u0a70\u0a15 \u0a39\u0a4b\u0a35\u0a47\u0a17\u0a3e\u0964",
+    "sync.confirmDiscard":"\u0a07\u0a38 \u0a06\u0a08\u0a1f\u0a2e \u0a28\u0a42\u0a70 \u0a2a\u0a71\u0a15\u0a47 \u0a24\u0a4c\u0a30 \u0a24\u0a47 \u0a39\u0a1f\u0a3e\u0a09\u0a23\u0a3e \u0a39\u0a48? \u0a07\u0a39 \u0a38\u0a30\u0a35\u0a30 \u0a24\u0a71\u0a15 \u0a28\u0a39\u0a40\u0a02 \u0a2a\u0a39\u0a41\u0a70\u0a1a\u0a40\u0964",
+    "err.unexpected":"\u0a15\u0a41\u0a1d \u0a17\u0a5c\u0a2c\u0a5c \u0a39\u0a4b \u0a17\u0a08\u0964 \u0a15\u0a3f\u0a30\u0a2a\u0a3e \u0a15\u0a30\u0a15\u0a47 \u0a26\u0a41\u0a2c\u0a3e\u0a30\u0a3e \u0a15\u0a4b\u0a38\u0a3c\u0a3f\u0a38\u0a3c \u0a15\u0a30\u0a4b; \u0a35\u0a3e\u0a30-\u0a35\u0a3e\u0a30 \u0a39\u0a4b\u0a35\u0a47 \u0a24\u0a3e\u0a02 \u0a2a\u0a47\u0a1c \u0a30\u0a40\u0a32\u0a4b\u0a21 \u0a15\u0a30\u0a4b\u0964",
+    "common.showMore":"\u0a39\u0a4b\u0a30 \u0a26\u0a3f\u0a16\u0a3e\u0a13",
+    "demo.all":"\u0a2a\u0a4d\u0a30\u0a26\u0a30\u0a38\u0a3c\u0a28 \u0a21\u0a47\u0a1f\u0a3e: \u0a07\u0a71\u0a25\u0a47 \u0a26\u0a3f\u0a16\u0a3e\u0a0f \u0a38\u0a3e\u0a30\u0a47 \u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a2e\u0a3f\u0a38\u0a3e\u0a32\u0a40 \u0a39\u0a28 \u0a05\u0a24\u0a47 \u0a2a\u0a4d\u0a30\u0a2e\u0a3e\u0a23\u0a3f\u0a15 \u0a2d\u0a42-\u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a28\u0a39\u0a40\u0a02 \u0a39\u0a28\u0964",
+    "demo.some":"\u0a07\u0a71\u0a25\u0a47 \u0a26\u0a3f\u0a16\u0a3e\u0a0f \u0a15\u0a41\u0a1d \u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a2a\u0a4d\u0a30\u0a26\u0a30\u0a38\u0a3c\u0a28 \u0a21\u0a47\u0a1f\u0a3e \u0a39\u0a28 (\u0a39\u0a30 \u0a15\u0a47\u0a38 \u0a24\u0a47 \"\u0a21\u0a48\u0a2e\u0a4b \u0a21\u0a47\u0a1f\u0a3e\" \u0a26\u0a30\u0a1c), \u0a2a\u0a4d\u0a30\u0a2e\u0a3e\u0a23\u0a3f\u0a15 \u0a2d\u0a42-\u0a30\u0a3f\u0a15\u0a3e\u0a30\u0a21 \u0a28\u0a39\u0a40\u0a02\u0964"
   },
 };
 
@@ -1161,6 +1514,7 @@ function tf(key, params){
 function setLang(lang){
   if(!I18N[lang]) return;
   currentLang = lang;
+  document.documentElement.lang = lang;
   localStorage.setItem('bhoomisetu_lang', lang);
   applyStaticTranslations();
   if(typeof render === 'function' && document.getElementById('main') && document.getElementById('main').style.display !== 'none'){
@@ -1185,6 +1539,8 @@ function applyStaticTranslations(){
 }
 
 let proposals = [];
+let serverConfig = { demoResetEnabled: false, aiConfigured: false, production: false };
+let aiOverview = null; // officer-only roll-up of AI findings (null for citizens/public)
 let role = 'district';
 let currentUser = null;
 let view = 'dashboard';
@@ -1216,7 +1572,7 @@ async function apiPost(path, body){
     body: JSON.stringify(body || {})
   });
   const data = await res.json().catch(()=>({}));
-  if(!res.ok) throw data;
+  if(!res.ok) throw Object.assign({}, data, { status: res.status });
   return data;
 }
 async function apiPatch(path, body){
@@ -1229,12 +1585,12 @@ async function apiPatch(path, body){
   if(!res.ok) throw data;
   return data;
 }
-async function apiUpload(path, files){
+async function apiUpload(path, files, clientRef){
   const form = new FormData();
   for(const file of files) form.append('documents', file);
-  const res = await fetch(API_BASE + path, {method:'POST', body:form});
+  const res = await fetch(API_BASE + path, {method:'POST', body:form, headers: clientRef ? { 'X-Client-Ref': clientRef } : undefined});
   const data = await res.json().catch(()=>({}));
-  if(!res.ok) throw data;
+  if(!res.ok) throw Object.assign({}, data, { status: res.status });
   return data;
 }
 
@@ -1257,6 +1613,10 @@ function showRegisterScreen(){
   document.getElementById('registerError').textContent = '';
 }
 
+async function loadServerConfig(){
+  try{ const r = await fetch('/api/config'); if(r.ok) serverConfig = await r.json(); }catch(e){ /* offline: keep defaults (reset hidden) */ }
+}
+
 function showApp(){
   document.getElementById('publicHeader').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'none';
@@ -1267,6 +1627,7 @@ function showApp(){
   startNotificationPolling();
   updatePendingSyncBadge();
   syncOutbox();
+  loadServerConfig().then(() => { if(view === 'dashboard') render(); });
 }
 
 async function checkAuth(){
@@ -1286,6 +1647,9 @@ function updateSidebarForMode(){
   document.querySelectorAll('#mainnav [data-view="new"]').forEach(b=>{
     b.style.display = (publicMode || role !== 'district') ? 'none' : '';
   });
+  document.querySelectorAll('#mainnav [data-view="audit"]').forEach(b=>{ if(!publicMode && role === 'citizen') b.style.display = 'none'; });
+  const navImp = document.getElementById('navImport');
+  if(navImp) navImp.style.display = (!publicMode && role === 'admin') ? '' : 'none';
   document.getElementById('roleLabel').textContent = publicMode ? t('sidebar.viewingAs') : t('sidebar.signedInAs');
   document.getElementById('whoami').textContent = publicMode ? 'Public visitor (read-only)' : (currentUser ? currentUser.name : '');
   document.getElementById('logoutBtn').textContent = publicMode ? t('sidebar.signIn') : t('sidebar.logout');
@@ -1340,17 +1704,27 @@ function renderNotifList(){
   const list = document.getElementById('notifList');
   if(!list) return;
   list.innerHTML = notifications.length ? notifications.map(n => `
-    <div class="notif-item ${n.read ? '' : 'unread'}" data-id="${n.id}" data-proposal="${n.proposal_id || ''}">
+    <div class="notif-item ${n.read ? '' : 'unread'}" role="button" tabindex="0" data-id="${n.id}" data-proposal="${n.proposal_id || ''}">
       ${escapeHtml(notifText(n))}
       <span class="notif-time">${new Date(n.created_at).toLocaleString()}</span>
     </div>
   `).join('') : `<div class="notif-empty">${t('common.noNotifications')}</div>`;
 }
 
+async function refreshAiOverview(){
+  if(publicMode || !currentUser || currentUser.role === 'citizen'){ aiOverview = null; return; }
+  try{
+    const prev = aiOverview ? aiOverview.flagged_count : null;
+    aiOverview = await apiGet('/ai/overview');
+    if(view === 'dashboard' && prev !== aiOverview.flagged_count) render();
+  }catch(e){ /* optional widget - the dashboard works without it */ }
+}
+
 async function refreshNotifications(){
   if(publicMode || !currentUser) return;
   try{
     notifications = await apiGet('/notifications');
+    await refreshAiOverview();
     renderNotifBadge();
     if(document.getElementById('notifPanel').style.display !== 'none') renderNotifList();
   }catch(e){ /* polling failure isn't critical - just try again next tick */ }
@@ -1393,7 +1767,7 @@ function stageName(i){ return t('stage.' + i); }
 function purposeName(purpose){
   const key = 'purpose.' + purpose;
   const val = t(key);
-  return val === key ? purpose : val;
+  return val === key ? escapeHtml(purpose) : val; // unknown/legacy purposes must never inject markup
 }
 
 function showToast(msg){
@@ -1408,6 +1782,9 @@ function setView(v, data){
   view = v;
   render();
   window.scrollTo({top:0, behavior:'instant'});
+  // Move keyboard / screen-reader focus to the new content (not on silent re-renders).
+  const m = document.getElementById('main');
+  if(m && m.style.display !== 'none') m.focus({ preventScroll: true });
 }
 
 /* =====================================================================
@@ -1418,17 +1795,21 @@ function render(){
   if(publicMode && view !== 'dashboard' && view !== 'map' && view !== 'calculator') view = 'dashboard';
 
   document.querySelectorAll('.navbtn[data-view]').forEach(b=>{
-    b.classList.toggle('active', b.dataset.view === view && view !== 'new');
+    const on = b.dataset.view === view && view !== 'new';
+    b.classList.toggle('active', on);
+    if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   const main = document.getElementById('main');
-  if(view === 'dashboard') main.innerHTML = viewDashboard();
-  else if(view === 'map') main.innerHTML = viewMap();
+  if(view === 'dashboard') main.innerHTML = demoBanner() + viewDashboard();
+  else if(view === 'map') main.innerHTML = demoBanner() + viewMap();
   else if(view === 'calculator') main.innerHTML = viewCalculator();
   else if(view === 'proposals') main.innerHTML = viewProposals();
   else if(view === 'audit') {
     main.innerHTML = `<div class="topbar"><div><h1>${t('audit.title')}</h1><p class="sub">${t('audit.sub')}</p></div></div><div class="panel" id="auditLogPanel">${t('common.loading')}</div>`;
     loadAudit();
   }
+  else if(view === 'sync'){ main.innerHTML = `<div class="panel">${t('common.loading')}</div>`; viewSyncHtml().then(h => { if(view === 'sync') document.getElementById('main').innerHTML = h; }); }
+  else if(view === 'import') main.innerHTML = (role === 'admin' && !publicMode) ? viewImport() : viewDashboard();
   else if(view === 'new') main.innerHTML = viewNewProposal();
   else if(view === 'detail') main.innerHTML = viewDetail(window._selectedId);
   else if(view === 'reports') {
@@ -1450,6 +1831,7 @@ function render(){
       loadDocuments(window._selectedId);
       loadObjections(window._selectedId);
       loadRelatedPrecedents(window._selectedId);
+      loadAiPanel(window._selectedId);
     }
   }
 }
@@ -1462,6 +1844,13 @@ function goToProposal(id){
 /* =====================================================================
    DASHBOARD
 ===================================================================== */
+function demoBanner(){
+  const demo = proposals.filter(p => p.data_source === 'demo').length;
+  if(!demo) return '';
+  const all = demo === proposals.length;
+  return `<div class="demo-banner" role="note">\u26A0 ${t(all ? 'demo.all' : 'demo.some')}</div>`;
+}
+
 function viewDashboard(){
   const areaNotified = proposals.reduce((s,p)=>s+p.area,0);
   const areaAcquired = proposals.filter(p=>p.stage>=3).reduce((s,p)=>s+p.area,0);
@@ -1481,7 +1870,7 @@ function viewDashboard(){
         <h1>${t('dash.title')}</h1>
         <p class="sub">Real-time view across ${proposals.length} active land-acquisition cases, all states.</p>
       </div>
-      ${!publicMode ? `<button class="btn btn-ghost" onclick="resetData()">\u21BB Reset demo data</button>` : ''}
+      ${(!publicMode && serverConfig.demoResetEnabled && (role === 'district' || role === 'admin')) ? `<button class="btn btn-ghost" onclick="resetData()">\u21BB Reset demo data</button>` : ''}
     </div>
 
     ${atRiskList.length ? `
@@ -1499,6 +1888,7 @@ function viewDashboard(){
       <div class="kpi-card"><div class="kpi-label">${t('dash.areaAcquired')}</div><div class="kpi-value">${fmtHa(areaAcquired)}</div><div class="kpi-delta">geo-tagged or further</div></div>
       <div class="kpi-card"><div class="kpi-label">${t('dash.compDisbursed')}</div><div class="kpi-value">${fmtCr(compDisbursed)}</div><div class="kpi-delta">R&R stage or complete</div></div>
       <div class="kpi-card"><div class="kpi-label">${t('dash.familiesResettled')}</div><div class="kpi-value">${fmtNum(familiesResettled)}</div><div class="kpi-delta">possession complete</div></div>
+      ${aiOverview ? `<div class="kpi-card risk"><div class="kpi-label">${t('dash.aiFlagged')}</div><div class="kpi-value">${aiOverview.flagged_count}</div><div class="kpi-delta">${escapeHtml(t('dash.aiFlaggedSub'))}</div></div>` : ''}
       <div class="kpi-card risk"><div class="kpi-label">${t('dash.casesAtRisk')}</div><div class="kpi-value">${atRiskList.length}</div><div class="kpi-delta">stalled past expected stage duration</div></div>
     </div>
 
@@ -1582,7 +1972,7 @@ function initLeafletMap(){
   if(!el || typeof L === 'undefined') return;
   if(_mainMap){ _mainMap.remove(); _mainMap = null; }
 
-  const map = L.map(el, { scrollWheelZoom: true }).setView([22.5, 79], 5);
+  const map = L.map(el, { scrollWheelZoom: true, preferCanvas: true }).setView([22.5, 79], 5);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1596,7 +1986,7 @@ function initLeafletMap(){
       fillColor: stageColor(p.stage),
       fillOpacity: 0.9,
     }).addTo(map);
-    marker.bindTooltip(p.title, { direction: 'top', offset: [0, -8] });
+    marker.bindTooltip(escapeHtml(p.title), { direction: 'top', offset: [0, -8] });
     marker.on('click', ()=> showMapDetail(p.id));
   });
 
@@ -1607,10 +1997,10 @@ function showMapDetail(id){
   const p = proposals.find(x=>x.id===id);
   const card = document.getElementById('mapDetailCard');
   card.innerHTML = `
-    <button class="close" onclick="document.getElementById('mapDetailCard').classList.remove('show')">\u2715</button>
+    <button class="close" aria-label="Close" onclick="document.getElementById('mapDetailCard').classList.remove('show')">\u2715</button>
     <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${purposeName(p.purpose)}</div>
-    <div style="font-weight:700;font-size:15px;margin-bottom:6px;">${p.title}</div>
-    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">${p.district}, ${p.state}</div>
+    <div style="font-weight:700;font-size:15px;margin-bottom:6px;">${escapeHtml(p.title)}</div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">${escapeHtml(p.district)}, ${escapeHtml(p.state)}</div>
     <span class="badge" style="background:${stageColor(p.stage)}22;color:${stageColor(p.stage)};">${stageName(p.stage)}</span>
     ${p.at_risk ? `<span class="badge risk-badge">\u26A0 At risk \u00B7 ${p.days_in_stage}d</span>` : ''}
     <div style="display:flex;gap:14px;margin-top:12px;font-size:12.5px;">
@@ -1752,11 +2142,11 @@ function viewProposals(){
       </div>
     </div>
     <div class="filters">
-      <select class="filter" id="fState">
+      <select class="filter" id="fState" aria-label="${t('table.state')}">
         <option value="">${t('table.allStates')}</option>
-        ${states.map(s=>`<option value="${s}">${s}</option>`).join('')}
+        ${states.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')}
       </select>
-      <select class="filter" id="fStage">
+      <select class="filter" id="fStage" aria-label="${t('table.stage')}">
         <option value="">${t('table.allStages')}</option>
         ${STAGES.map((s,i)=>`<option value="${i}">${stageName(i)}</option>`).join('')}
       </select>
@@ -1801,6 +2191,27 @@ async function loadAudit(){
   }
 }
 
+// Horizontal bar chart as inline SVG (no library, works offline). items:
+// [{ label, value }]. The table next to it stays as the text alternative,
+// so the SVG is announced as one image with a summary label.
+function svgBarChart(items, ariaLabel){
+  const data = items.filter(i => Number(i.value) >= 0);
+  if(!data.length) return '';
+  const max = Math.max(1, ...data.map(i => Number(i.value)));
+  const rowH = 26, labelW = 142, valW = 40, W = 400, barMax = W - labelW - valW - 8; // 380-wide viewBox keeps text ~12px in a half-width column
+  const H = data.length * rowH + 6;
+  const rowsSvg = data.map((i, n) => {
+    const w = Math.max(2, Math.round(barMax * Number(i.value) / max));
+    const y = n * rowH + 3;
+    const label = String(i.label).length > 21 ? String(i.label).slice(0, 20) + '\u2026' : String(i.label);
+    return `<text x="${labelW - 8}" y="${y + 15}" text-anchor="end" font-size="12" fill="var(--ink)">${escapeHtml(label)}</text>
+      <rect x="${labelW}" y="${y + 3}" width="${w}" height="16" rx="3" fill="var(--green)"></rect>
+      <text x="${labelW + w + 6}" y="${y + 15}" font-size="12" fill="var(--muted)">${fmtNum(i.value)}</text>`;
+  }).join('');
+  const summary = data.map(i => `${i.label}: ${i.value}`).join(', ');
+  return `<svg class="bar-chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${escapeHtml(ariaLabel + '. ' + summary)}" style="max-width:400px;display:block;margin:0 0 12px;">${rowsSvg}</svg>`;
+}
+
 async function loadReport(){
   const panel = document.getElementById('reportPanel');
   if(!panel) return;
@@ -1821,17 +2232,20 @@ async function loadReport(){
       <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
         <div>
           <h3 style="margin:0 0 10px;font-size:14px;">${t('reports.byStage')}</h3>
-          <table class="report-table"><thead><tr><th>${t('table.stage')}</th><th>${t('nav.proposals')}</th></tr></thead>
+          ${svgBarChart(s.by_stage.map((r,i)=>({label:stageName(i),value:r.count})), t('reports.byStage'))}
+          <table class="report-table"><thead><tr><th scope="col">${t('table.stage')}</th><th scope="col">${t('nav.proposals')}</th></tr></thead>
           <tbody>${s.by_stage.map((r,i)=>`<tr><td>${escapeHtml(stageName(i))}</td><td>${fmtNum(r.count)}</td></tr>`).join('')}</tbody></table>
         </div>
         <div>
           <h3 style="margin:0 0 10px;font-size:14px;">${t('reports.byState')}</h3>
-          <table class="report-table"><thead><tr><th>${t('table.state')}</th><th>${t('nav.proposals')}</th></tr></thead>
+          ${svgBarChart(s.by_state.map(r=>({label:r.state,value:r.count})), t('reports.byState'))}
+          <table class="report-table"><thead><tr><th scope="col">${t('table.state')}</th><th scope="col">${t('nav.proposals')}</th></tr></thead>
           <tbody>${s.by_state.map(r=>`<tr><td>${escapeHtml(r.state)}</td><td>${fmtNum(r.count)}</td></tr>`).join('')}</tbody></table>
         </div>
       </div>
       <h3 style="margin:24px 0 10px;font-size:14px;">${t('reports.byPurpose')}</h3>
-      <table class="report-table"><thead><tr><th>${t('table.purpose')}</th><th>${t('nav.proposals')}</th></tr></thead>
+      ${svgBarChart(s.by_purpose.map(r=>({label:purposeName(r.purpose),value:r.count})), t('reports.byPurpose'))}
+      <table class="report-table"><thead><tr><th scope="col">${t('table.purpose')}</th><th scope="col">${t('nav.proposals')}</th></tr></thead>
       <tbody>${s.by_purpose.map(r=>`<tr><td>${escapeHtml(purposeName(r.purpose))}</td><td>${fmtNum(r.count)}</td></tr>`).join('')}</tbody></table>
       <div style="font-size:11px;color:var(--muted);margin-top:16px;">Generated ${new Date(s.generated_at).toLocaleString()}. At-risk cases: ${fmtNum(s.at_risk_count)}.</div>
     `;
@@ -1873,7 +2287,7 @@ function viewPrecedents(){
       </div>
     </div>
     <div class="panel">
-      <input type="text" id="precSearch" placeholder="${t('prec.searchPlaceholder')}" oninput="loadPrecedents(this.value)" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;margin-bottom:16px;">
+      <input type="text" id="precSearch" aria-label="${t('prec.searchPlaceholder')}" placeholder="${t('prec.searchPlaceholder')}" oninput="loadPrecedents(this.value)" style="width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;margin-bottom:16px;">
       <div id="precedentList">${t('common.loading')}</div>
     </div>
     ${canAdd ? `
@@ -1946,6 +2360,239 @@ async function addPrecedent(evt){
   return false;
 }
 
+/* =====================================================================
+   AI PROPOSAL INTELLIGENCE PANEL
+   Advisory only. Everything the model returned is rendered through
+   escapeHtml(); the officer's Accept / Dismiss / Resolve actions go to
+   PATCH /api/ai-findings/:id and are written to the audit log
+   server-side. A failed or unavailable AI never blocks anything else on
+   this page - the panel just reports it.
+===================================================================== */
+const AI_STATUS_COLORS = { GREEN:'#2D6A4F', YELLOW:'#D98A3D', RED:'#C1272D' };
+const AI_SEV_COLORS = { CRITICAL:'#8B0000', HIGH:'#C1272D', MEDIUM:'#D98A3D', LOW:'#6B7F76' };
+const AI_FSTATUS_COLORS = { OPEN:'#D98A3D', ACCEPTED:'#2D6A4F', DISMISSED:'#6B7F76', RESOLVED:'#1B4332' };
+const AI_CSTATUS_COLORS = { COMPLETE:'#2D6A4F', WARNING:'#D98A3D', MISSING:'#C1272D', NOT_APPLICABLE:'#6B7F76' };
+const AI_CATEGORIES = ['completeness','financial','compliance','gis','document','duplicate','timeline'];
+let aiRunning = false;
+
+function aiBadge(text, color){
+  return `<span class="badge" style="background:${color}22;color:${color};">${escapeHtml(text)}</span>`;
+}
+
+async function loadAiPanel(id, viewAssessmentId){
+  const box = document.getElementById('aiPanel');
+  if(!box) return;
+  try{
+    const [hist, similar] = await Promise.all([
+      apiGet(`/proposals/${id}/ai-assessments`),
+      apiGet(`/proposals/${id}/similar`).catch(()=>[])
+    ]);
+    if(view !== 'detail' || window._selectedId !== id) return;
+    const target = viewAssessmentId || (hist.assessments.find(a => a.status === 'completed') || {}).id;
+    const detail = target ? await apiGet(`/ai-assessments/${target}`).catch(()=>null) : null;
+    if(view !== 'detail' || window._selectedId !== id) return;
+    box.innerHTML = renderAiPanel(id, hist, similar, detail);
+  }catch(error){
+    box.innerHTML = `<h3>${t('ai.title')}</h3><div class="empty-hint">${escapeHtml(error.error || 'Could not load AI assessment.')}</div>`;
+  }
+}
+
+function renderAiPanel(id, hist, similar, a){
+  const canAct = role === 'district' && !publicMode;
+  const runArea = canAct ? `
+    <div style="margin-bottom:16px;">
+      <button type="button" id="aiRunBtn" class="btn btn-primary btn-sm" ${hist.configured ? '' : 'disabled'} onclick="runAiAssessment('${id}')">${t('ai.run')}</button>
+      ${hist.configured ? '' : `<span class="hint" style="margin-left:10px;">${t('ai.notConfigured')}</span>`}
+      <div id="aiRunStatus" class="hint" style="margin:8px 0 0;"></div>
+    </div>` : '';
+
+  const similarHtml = `
+    <div class="ai-block">
+      <div class="ai-label">${t('ai.similar.title')}</div>
+      ${similar.length ? similar.map(s => `
+        <div class="ai-row">
+          <a href="#" onclick="goToProposal('${escapeHtml(s.id)}');return false;">${escapeHtml(s.title)}</a>
+          <span class="ai-meta">${escapeHtml(s.district)}${s.distance_km !== null ? ' \u00B7 ' + s.distance_km + ' ' + t('ai.similar.km') : ''}</span>
+        </div>`).join('') : `<div class="ai-meta">${t('ai.similar.none')}</div>`}
+    </div>`;
+
+  let body;
+  if(!a){
+    body = `<div class="empty-hint">${t('ai.none')}</div>`;
+  } else {
+    const color = AI_STATUS_COLORS[a.overall_status] || '#6B7F76';
+    const byCat = {};
+    for(const f of a.findings) (byCat[f.category] = byCat[f.category] || []).push(f);
+    const findingCard = f => `
+      <div class="ai-finding" style="border-left:4px solid ${AI_SEV_COLORS[f.severity] || '#999'};">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:start;">
+          <strong>${escapeHtml(f.title)}</strong>
+          <span style="display:flex;gap:6px;flex-shrink:0;">${aiBadge(t('ai.sev.' + f.severity), AI_SEV_COLORS[f.severity] || '#999')}${aiBadge(t('ai.fstatus.' + f.status), AI_FSTATUS_COLORS[f.status] || '#999')}</span>
+        </div>
+        <div class="ai-text">${escapeHtml(f.explanation)}</div>
+        ${f.evidence ? `<div class="ai-text"><strong>${t('ai.evidence')}:</strong> ${escapeHtml(f.evidence)}</div>` : ''}
+        ${f.recommendation ? `<div class="ai-text"><strong>${t('ai.recommendation')}:</strong> ${escapeHtml(f.recommendation)}</div>` : ''}
+        ${f.reviewed_by ? `<div class="ai-meta" style="margin-top:6px;">${t('ai.reviewedBy')} ${escapeHtml(f.reviewed_by)} \u00B7 ${new Date(f.reviewed_at).toLocaleString()}</div>` : ''}
+        ${f.officer_comment ? `<div class="ai-comment">${escapeHtml(f.officer_comment)}</div>` : ''}
+        ${canAct ? `
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            ${f.status === 'OPEN' ? `
+              <input type="text" id="aiC-${f.id}" maxlength="1000" placeholder="${escapeHtml(t('ai.commentPh'))}" style="flex:1;min-width:170px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-family:inherit;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="reviewAiFinding(${f.id},'accept','${id}','${a.id}')">${t('ai.accept')}</button>
+              <button type="button" class="btn btn-sm" onclick="reviewAiFinding(${f.id},'resolve','${id}','${a.id}')">${t('ai.resolve')}</button>
+              <button type="button" class="btn btn-sm" onclick="reviewAiFinding(${f.id},'dismiss','${id}','${a.id}')">${t('ai.dismiss')}</button>
+            ` : `<button type="button" class="btn btn-sm" onclick="reviewAiFinding(${f.id},'reopen','${id}','${a.id}')">${t('ai.reopen')}</button>`}
+          </div>` : ''}
+      </div>`;
+    const openCount = a.findings.filter(f => f.status === 'OPEN').length;
+    body = `
+      <div class="ai-block" style="border-left:5px solid ${color};padding-left:14px;">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          ${aiBadge(t('ai.status.' + a.overall_status), color)}
+          <span class="ai-meta">${t('ai.confidence')}: <strong>${Math.round(a.confidence)}%</strong> \u00B7 ${t('ai.model')}: ${escapeHtml(a.model || '')} \u00B7 ${new Date(a.created_at).toLocaleString()}</span>
+        </div>
+        <div class="ai-label" style="margin-top:12px;">${t('ai.summary')}</div>
+        <div class="ai-text">${escapeHtml(a.summary)}</div>
+        <div class="ai-meta" style="margin-top:6px;">${t('ai.langNote')}</div>
+      </div>
+      ${similarHtml}
+      ${a.completeness.length ? `
+        <div class="ai-block">
+          <div class="ai-label">${t('ai.completeness')}</div>
+          ${a.completeness.map(c => `
+            <div class="ai-row">
+              <span>${escapeHtml(c.item)}${c.note ? `<span class="ai-meta"> \u2014 ${escapeHtml(c.note)}</span>` : ''}</span>
+              ${aiBadge(t('ai.cstatus.' + c.status), AI_CSTATUS_COLORS[c.status] || '#999')}
+            </div>`).join('')}
+        </div>` : ''}
+      <div class="ai-block">
+        <div class="ai-label">${t('ai.findings')} ${openCount ? `<span class="ai-meta">(${tf('ai.openCount', {n: openCount})})</span>` : ''}</div>
+        ${a.findings.length ? AI_CATEGORIES.filter(c => byCat[c]).map(c => `
+          <div class="ai-cat">${t('ai.cat.' + c)}</div>
+          ${byCat[c].map(findingCard).join('')}`).join('') : `<div class="ai-meta">${t('ai.noFindings')}</div>`}
+      </div>`;
+  }
+  // when there is no completed assessment to show, still surface similar proposals
+  if(!a) body += similarHtml;
+
+  const historyHtml = hist.assessments.length ? `
+    <div class="ai-block">
+      <div class="ai-label">${t('ai.history')}</div>
+      ${hist.assessments.map(h => `
+        <div class="ai-row">
+          <span>${new Date(h.created_at).toLocaleString()} <span class="ai-meta">\u00B7 ${escapeHtml(h.requested_by)}</span></span>
+          <span style="display:flex;gap:8px;align-items:center;">
+            ${h.status === 'completed'
+              ? `${aiBadge(t('ai.status.' + h.overall_status).split(' \u2014 ')[0], AI_STATUS_COLORS[h.overall_status] || '#999')}<span class="ai-meta">${tf('ai.openCount', {n: h.findings_open})}</span>
+                 ${a && a.id === h.id ? '' : `<button type="button" class="notif-markall" onclick="loadAiPanel('${id}','${h.id}')">${t('ai.view')}</button>`}`
+              : `<span title="${escapeHtml(h.error_reason || '')}">${aiBadge(t('ai.failed'), '#6B7F76')}</span>`}
+          </span>
+        </div>`).join('')}
+    </div>` : '';
+
+  return `<h3>${t('ai.title')}</h3><p class="hint">${t('ai.sub')}</p>${runArea}${body}${historyHtml}`;
+}
+
+/* =====================================================================
+   BHOOMISETU ASSISTANT (chat) - answers only from this proposal's data.
+   The conversation lives in memory for the open proposal only; nothing
+   is stored client-side. All text is inserted via textContent/escapeHtml.
+===================================================================== */
+window._chat = { id: null, history: [], busy: false };
+
+function renderChatPanel(id){
+  if(window._chat.id !== id) window._chat = { id, history: [], busy: false };
+  return `<div class="panel" id="chatPanel">
+    <h3>${t('chat.title')}</h3>
+    <p class="hint">${t('chat.hint')}</p>
+    <div class="chat-log" id="chatLog" aria-live="polite">${chatLogHtml()}</div>
+    <div class="chat-form">
+      <input type="text" id="chatInput" maxlength="800" placeholder="${escapeHtml(t('chat.placeholder'))}" aria-label="${escapeHtml(t('chat.title'))}" onkeydown="if(event.key==='Enter'){event.preventDefault();sendChat('${id}');}">
+      <button type="button" id="chatSend" class="btn btn-primary btn-sm" onclick="sendChat('${id}')">${t('chat.send')}</button>
+    </div>
+  </div>`;
+}
+
+function chatLogHtml(){
+  const h = window._chat.history;
+  if(!h.length) return `<div class="hint">${t('chat.empty')}</div>`;
+  return h.map(m => `<div class="chat-msg ${m.role === 'user' ? 'user' : (m.error ? 'err' : 'bot')}">${escapeHtml(m.text)}</div>`).join('');
+}
+
+function paintChat(){
+  const log = document.getElementById('chatLog');
+  if(!log) return;
+  log.innerHTML = chatLogHtml();
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendChat(id){
+  const chat = window._chat;
+  const input = document.getElementById('chatInput');
+  if(!input || chat.busy || chat.id !== id) return;
+  const question = input.value.trim();
+  if(!question) return;
+  chat.busy = true;
+  const sendBtn = document.getElementById('chatSend');
+  if(sendBtn) sendBtn.disabled = true;
+  // history sent to the server = prior successful turns only
+  const history = chat.history.filter(m => !m.error).map(m => ({ role: m.role, text: m.text }));
+  chat.history.push({ role: 'user', text: question });
+  chat.history.push({ role: 'assistant', text: t('chat.thinking'), pending: true });
+  input.value = '';
+  paintChat();
+  try{
+    const r = await apiPost(`/proposals/${id}/assistant`, { question, history });
+    chat.history = chat.history.filter(m => !m.pending);
+    chat.history.push({ role: 'assistant', text: r.answer });
+  }catch(error){
+    chat.history = chat.history.filter(m => !m.pending);
+    chat.history.push({ role: 'assistant', text: error.error || t('chat.failed'), error: true });
+  }
+  chat.busy = false;
+  if(window._chat === chat && view === 'detail' && window._selectedId === id){
+    paintChat();
+    const b = document.getElementById('chatSend'); if(b) b.disabled = false;
+  }
+}
+
+async function runAiAssessment(id){
+  if(aiRunning) return;
+  aiRunning = true;
+  const btn = document.getElementById('aiRunBtn');
+  const status = document.getElementById('aiRunStatus');
+  if(btn) btn.disabled = true;
+  if(status) status.textContent = t('ai.running');
+  try{
+    const result = await apiPost(`/proposals/${id}/ai-assessment`, {});
+    showToast('\u2713 ' + t('ai.title'));
+    aiRunning = false;
+    await loadAiPanel(id, result.id);
+    refreshAiOverview(); refreshNotifications();
+  }catch(error){
+    aiRunning = false;
+    showToast('\u26A0 ' + (error.error || 'AI assessment failed.'));
+    await loadAiPanel(id);
+  }
+}
+
+async function reviewAiFinding(findingId, action, proposalId, assessmentId){
+  const input = document.getElementById('aiC-' + findingId);
+  const comment = input ? input.value.trim() : '';
+  if(action === 'dismiss' && !comment){
+    showToast('\u26A0 ' + t('ai.dismissNeedsComment'));
+    if(input) input.focus();
+    return;
+  }
+  try{
+    await apiPatch(`/ai-findings/${findingId}`, { action, comment });
+    await loadAiPanel(proposalId, assessmentId);
+    refreshAiOverview();
+  }catch(error){
+    showToast('\u26A0 ' + (error.error || 'Could not update finding.'));
+  }
+}
+
 async function loadRelatedPrecedents(id){
   const box = document.getElementById('relatedPrecedents');
   if(!box) return;
@@ -1969,14 +2616,18 @@ function riskBadge(p){
   return `<span class="badge" style="background:${c}22;color:${c};" title="${escapeHtml(tooltip)}">${t('risk.' + p.risk_level)} \u00B7 ${p.risk_score}</span>`;
 }
 
-function proposalsTable(list){
+let propLimit = 100; // rows rendered at once; "Show more" adds 100 (keeps a 2000-row list responsive)
+function showMoreProposals(){ propLimit += 100; applyFilters(true); }
+
+function proposalsTable(fullList){
+  const list = fullList.slice(0, propLimit);
   if(list.length === 0){
     return `<div style="padding:26px;text-align:center;color:var(--muted);font-size:13px;">No proposals match these filters.</div>`;
   }
   return `
     <table class="proplist">
       <thead><tr>
-        <th>${t('table.project')}</th><th>${t('table.state')}</th><th>${t('table.purpose')}</th><th>${t('table.area')}</th><th>${t('table.stage')}</th><th>${t('table.risk')}</th><th>${t('table.submitted')}</th>
+        <th scope="col">${t('table.project')}</th><th scope="col">${t('table.state')}</th><th scope="col">${t('table.purpose')}</th><th scope="col">${t('table.area')}</th><th scope="col">${t('table.stage')}</th><th scope="col">${t('table.risk')}</th><th scope="col">${t('table.submitted')}</th>
       </tr></thead>
       <tbody>
         ${list.map(p=> p._pending ? `
@@ -1989,9 +2640,9 @@ function proposalsTable(list){
             <td>${p.date}</td>
           </tr>
         ` : `
-          <tr class="rowclick" onclick="window._selectedId='${p.id}';setView('detail')">
-            <td><strong>${p.title}</strong></td>
-            <td>${p.state}</td>
+          <tr class="rowclick" tabindex="0" role="link" onclick="window._selectedId='${p.id}';setView('detail')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._selectedId='${p.id}';setView('detail');}">
+            <td><strong>${escapeHtml(p.title)}</strong></td>
+            <td>${escapeHtml(p.state)}</td>
             <td>${PURPOSE_ICON[p.purpose]||''} ${purposeName(p.purpose)}</td>
             <td>${fmtHa(p.area)}</td>
             <td><span class="badge" style="background:${stageColor(p.stage)}22;color:${stageColor(p.stage)};">${stageName(p.stage)}</span></td>
@@ -2001,10 +2652,12 @@ function proposalsTable(list){
         `).join('')}
       </tbody>
     </table>
+    ${fullList.length > list.length ? `<div style="padding:14px;text-align:center;"><span class="helptext">${list.length} / ${fullList.length}</span> <button class="btn btn-ghost btn-sm" onclick="showMoreProposals()">${t('common.showMore')}</button></div>` : ''}
   `;
 }
 
-function applyFilters(){
+function applyFilters(keepLimit){
+  if(keepLimit !== true) propLimit = 100;
   const st = document.getElementById('fState').value;
   const sg = document.getElementById('fStage').value;
   let list = proposals;
@@ -2016,6 +2669,98 @@ function applyFilters(){
 /* =====================================================================
    DETAIL / TIMELINE
 ===================================================================== */
+/* =====================================================================
+   GOVERNMENT DATA IMPORT (admin only) - always previews first; a real
+   import needs the separate Import button after a clean preview.
+===================================================================== */
+window._imp = { format: 'csv', content: '', fileName: '', previewed: false, busy: false };
+
+function viewImport(){
+  return `
+    <div class="topbar"><div><h1>${t('imp.title')}</h1><p class="sub">${t('imp.sub')}</p></div></div>
+    <div class="panel">
+      <div class="field full">
+        <label for="impFile">${t('imp.file')}</label>
+        <input type="file" id="impFile" accept=".csv,.geojson,.json,text/csv,application/geo+json,application/json" onchange="impPickFile(this)">
+        <div class="helptext" id="impFileInfo">${t('imp.noFile')}</div>
+      </div>
+      <div class="field full">
+        <label for="impNote">${t('imp.source')}</label>
+        <input type="text" id="impNote" maxlength="200" placeholder="${escapeHtml(t('imp.sourcePh'))}">
+      </div>
+      <p class="hint">${t('imp.cols')}</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" id="impPreviewBtn" onclick="runImportUi(true)" disabled>${t('imp.preview')}</button>
+        <button type="button" class="btn btn-primary" id="impRunBtn" onclick="runImportUi(false)" disabled>${t('imp.run')}</button>
+      </div>
+      <div id="impResult" aria-live="polite" style="margin-top:16px;"></div>
+    </div>`;
+}
+
+function impPickFile(input){
+  const f = input.files && input.files[0];
+  const info = document.getElementById('impFileInfo');
+  const imp = window._imp;
+  imp.previewed = false; imp.content = ''; imp.fileName = '';
+  document.getElementById('impRunBtn').disabled = true;
+  document.getElementById('impPreviewBtn').disabled = true;
+  document.getElementById('impResult').innerHTML = '';
+  if(!f){ info.textContent = t('imp.noFile'); return; }
+  if(f.size > 900*1024){ info.textContent = t('imp.tooBig'); input.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    imp.content = String(reader.result || '');
+    imp.fileName = f.name;
+    imp.format = /\.(geojson|json)$/i.test(f.name) ? 'geojson' : 'csv';
+    info.textContent = `${f.name} \u00B7 ${imp.format.toUpperCase()} \u00B7 ${(f.size/1024).toFixed(1)} KB`;
+    document.getElementById('impPreviewBtn').disabled = false;
+  };
+  reader.onerror = () => { info.textContent = t('imp.readFail'); };
+  reader.readAsText(f);
+}
+
+async function runImportUi(dryRun){
+  const imp = window._imp;
+  if(imp.busy || !imp.content) return;
+  if(!dryRun && !imp.previewed) return;
+  imp.busy = true;
+  const out = document.getElementById('impResult');
+  out.textContent = t('common.loading');
+  try{
+    const note = document.getElementById('impNote').value.trim();
+    const r = await apiPost('/admin/import', { format: imp.format, content: imp.content, sourceNote: note, dryRun });
+    const rows = (list, fmt) => list.slice(0, 50).map(fmt).join('');
+    out.innerHTML = `
+      <div class="detail-grid">
+        <div class="detail-stat"><div class="l">${t('imp.total')}</div><div class="v">${r.total_rows}</div></div>
+        <div class="detail-stat"><div class="l">${t('imp.valid')}</div><div class="v">${r.valid_rows}</div></div>
+        <div class="detail-stat"><div class="l">${t('imp.rejected')}</div><div class="v">${r.rejected.length}</div></div>
+        <div class="detail-stat"><div class="l">${t('imp.dupes')}</div><div class="v">${r.duplicates.length}</div></div>
+      </div>
+      ${r.dry_run ? `<div class="empty-hint">${t('imp.previewOnly')}</div>` : `<div class="empty-hint">\u2713 ${t('imp.done')}: ${r.inserted}</div>`}
+      ${r.approximate_positions ? `<div class="helptext">${t('imp.approx')}: ${r.approximate_positions}</div>` : ''}
+      ${r.rejected.length ? `<h3 style="margin-top:14px;">${t('imp.rejected')}</h3>${rows(r.rejected, x => `<div class="ai-row"><span>#${x.row}</span><span style="flex:1;margin-left:12px;">${escapeHtml(x.errors.join('; '))}</span></div>`)}${r.rejected.length > 50 ? `<div class="helptext">${t('imp.first50')}</div>` : ''}` : ''}
+      ${r.duplicates.length ? `<h3 style="margin-top:14px;">${t('imp.dupes')}</h3>${rows(r.duplicates, x => `<div class="ai-row"><span>#${x.row}</span><span style="flex:1;margin-left:12px;">${escapeHtml(x.parcel_id)}</span></div>`)}` : ''}`;
+    if(dryRun){
+      imp.previewed = r.valid_rows > 0;
+      document.getElementById('impRunBtn').disabled = !imp.previewed;
+    } else {
+      imp.previewed = false;
+      document.getElementById('impRunBtn').disabled = true;
+      proposals = await apiGet('/proposals');
+    }
+  }catch(error){
+    out.innerHTML = `<div class="empty-hint">${escapeHtml(error.error || t('imp.failed'))}</div>`;
+  }
+  imp.busy = false;
+}
+
+function dataSourceBadge(p){
+  const src = ['demo','officer','govt_import'].includes(p.data_source) ? p.data_source : 'demo';
+  const color = src === 'govt_import' ? '#2E7D32' : (src === 'officer' ? '#8A5200' : '#595959');
+  return `<span class="badge" style="background:${color}22;color:${color};">${t('src.' + src)}</span>`;
+}
+
 function viewDetail(id){
   const p = proposals.find(x=>x.id===id);
   if(!p) return `<p>Not found. <button class="btn btn-ghost" onclick="setView('proposals')">Back</button></p>`;
@@ -2037,8 +2782,8 @@ function viewDetail(id){
     <div class="topbar">
       <div>
         <button class="btn btn-ghost btn-sm" style="margin-bottom:10px;" onclick="setView('proposals')">\u2190 All proposals</button>
-        <h1>${p.title}</h1>
-        <p class="sub">${PURPOSE_ICON[p.purpose]||''} ${purposeName(p.purpose)} \u00B7 ${p.district}, ${p.state} \u00B7 Submitted ${p.date}</p>
+        <h1>${escapeHtml(p.title)}</h1>
+        <p class="sub">${PURPOSE_ICON[p.purpose]||''} ${purposeName(p.purpose)} \u00B7 ${escapeHtml(p.district)}, ${escapeHtml(p.state)} \u00B7 Submitted ${p.date}</p>
       </div>
       ${canAdvance ? `<button class="btn btn-primary" onclick="advanceStage('${p.id}')">Advance to Next Stage \u2192</button>` : ''}
     </div>
@@ -2087,6 +2832,13 @@ function viewDetail(id){
         <div class="detail-stat"><div class="l">Compensation</div><div class="v">${fmtCr(p.comp)}</div></div>
         <div class="detail-stat"><div class="l">Coordinates</div><div class="v" style="font-size:13px;">${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}</div></div>
       </div>
+      <div class="detail-grid" style="margin-top:12px;">
+        <div class="detail-stat"><div class="l">${t('np.parcelId')}</div><div class="v" style="font-size:13px;">${escapeHtml(p.parcel_id) || '\u2014'}</div></div>
+        <div class="detail-stat"><div class="l">${t('np.surveyNumber')}</div><div class="v" style="font-size:13px;">${escapeHtml(p.survey_number) || '\u2014'}</div></div>
+        <div class="detail-stat"><div class="l">${t('np.tehsil')}</div><div class="v" style="font-size:13px;">${escapeHtml(p.tehsil) || '\u2014'}</div></div>
+        <div class="detail-stat"><div class="l">${t('src.label')}</div><div class="v" style="font-size:13px;">${dataSourceBadge(p)}</div></div>
+      </div>
+      <div class="helptext" style="margin-top:8px;">${t('src.' + (p.data_source || 'demo') + 'Hint')}${p.data_source_note ? ' ' + escapeHtml(p.data_source_note) : ''}</div>
       ${!canAdvance && role==='ministry' ? `<div class="empty-hint">Viewing as Central Ministry (read-only). Switch to District Officer in the sidebar to advance this case.</div>` : ''}
       ${p.stage === STAGES.length-1 ? `<div class="empty-hint">This case has reached Possession \u2014 workflow complete.</div>` : ''}
     </div>
@@ -2165,15 +2917,18 @@ function viewDetail(id){
 
     <div class="panel" id="relatedPrecedents" style="display:none;"></div>
 
-    <div class="panel">
+    ${(role==='district'||role==='ministry') && !publicMode && !p._pending ? `<div class="panel" id="aiPanel"><h3>${t('ai.title')}</h3><p class="hint">${t('common.loading')}</p></div>` : ''}
+    ${(role==='district'||role==='ministry') && !publicMode && !p._pending ? renderChatPanel(p.id) : ''}
+
+    ${(role==='district'||role==='ministry') && !publicMode ? `<div class="panel">
       <h3>Supporting documents</h3>
       <p class="hint">Upload survey documents or compensation proof. PDF, PNG, and JPG files up to 10 MB each. Re-uploading a file with the same name keeps the old copy as a version instead of replacing it.</p>
-      <form id="documentForm" onsubmit="return uploadDocuments(event, '${p.id}')">
-        <input type="file" id="documentFiles" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+      ${role === 'district' ? `<form id="documentForm" onsubmit="return uploadDocuments(event, '${p.id}')">
+        <input type="file" id="documentFiles" aria-label="${t('doc.upload') !== 'doc.upload' ? t('doc.upload') : 'Upload documents'}" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
         <button type="submit" class="btn btn-primary btn-sm">Upload documents</button>
-      </form>
+      </form>` : ''}
       <div id="documentList" style="margin-top:14px;color:var(--muted);font-size:12.5px;">Loading documents...</div>
-    </div>
+    </div>` : ''}
   `;
 }
 
@@ -2338,7 +3093,7 @@ async function advanceStage(id){
   try{
     const updated = await apiPost(`/proposals/${id}/advance`, {});
     Object.assign(p, updated);
-    showToast(`\u2713 "${p.title}" moved to <strong>${stageName(p.stage)}</strong>`);
+    showToast(`\u2713 "${escapeHtml(p.title)}" moved to <strong>${stageName(p.stage)}</strong>`);
     setView('detail');
   }catch(e){
     showToast('\u26A0 ' + (e.error || 'Could not advance stage.'));
@@ -2398,6 +3153,19 @@ function viewNewProposal(){
               <option value="Private Company">${t('acq.Private Company')}</option>
             </select>
             <div class="helptext">${t('np.acquisitionTypeHint')}</div>
+          </div>
+          <div class="field">
+            <label>${t('np.parcelId')}</label>
+            <input type="text" id="npParcelId" maxlength="60" autocomplete="off">
+          </div>
+          <div class="field">
+            <label>${t('np.surveyNumber')}</label>
+            <input type="text" id="npSurveyNumber" maxlength="60" autocomplete="off">
+          </div>
+          <div class="field">
+            <label>${t('np.tehsil')}</label>
+            <input type="text" id="npTehsil" maxlength="80" autocomplete="off">
+            <div class="helptext">${t('np.landRecordHint')}</div>
           </div>
           <div class="field full">
             <label>${t('np.location')} <span class="req">*</span></label>
@@ -2467,6 +3235,9 @@ async function submitProposal(evt){
     families: parseInt(document.getElementById('npFamilies').value) || 0,
     comp: parseFloat(document.getElementById('npComp').value) || 0,
     acquisitionType: document.getElementById('npAcquisitionType').value,
+    parcelId: document.getElementById('npParcelId').value.trim(),
+    surveyNumber: document.getElementById('npSurveyNumber').value.trim(),
+    tehsil: document.getElementById('npTehsil').value.trim(),
     lat: pendingLatLng.lat, lng: pendingLatLng.lng,
   };
   const documents = document.getElementById('npDocuments').files;
@@ -2531,17 +3302,28 @@ async function queueOutboxProposal(payload, localId){
   const db = await openOutboxDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(OUTBOX_STORE, 'readwrite');
-    tx.objectStore(OUTBOX_STORE).put({ localId, payload, createdAt: new Date().toISOString() });
+    tx.objectStore(OUTBOX_STORE).put({ localId, payload, owner: currentUser ? currentUser.id : null, createdAt: new Date().toISOString() });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+// The outbox lives in the browser, not in the account, so on a shared device
+// it must be filtered per user: someone else's queued work is never shown
+// to, or synced under the session of, whoever logs in next. Records written
+// before ownership was tracked have no owner and are treated as a District
+// Officer's (the only role that can create them).
+function ownedByCurrentUser(rec){
+  if(!currentUser) return false;
+  if(rec.owner) return rec.owner === currentUser.id;
+  return currentUser.role === 'district';
 }
 
 async function getOutboxProposals(){
   const db = await openOutboxDB();
   return new Promise((resolve, reject) => {
     const req = db.transaction(OUTBOX_STORE, 'readonly').objectStore(OUTBOX_STORE).getAll();
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => resolve(req.result.filter(ownedByCurrentUser));
     req.onerror = () => reject(req.error);
   });
 }
@@ -2577,7 +3359,7 @@ async function queueOutboxDocuments(proposalKey, files){
   const db = await openOutboxDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(DOCS_STORE, 'readwrite');
-    tx.objectStore(DOCS_STORE).add({ proposalKey, files: records, createdAt: new Date().toISOString() });
+    tx.objectStore(DOCS_STORE).add({ proposalKey, owner: currentUser ? currentUser.id : null, files: records, clientRef: 'doc-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)), createdAt: new Date().toISOString() });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -2587,7 +3369,7 @@ async function getAllOutboxDocuments(){
   const db = await openOutboxDB();
   return new Promise((resolve, reject) => {
     const req = db.transaction(DOCS_STORE, 'readonly').objectStore(DOCS_STORE).getAll();
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => resolve(req.result.filter(ownedByCurrentUser));
     req.onerror = () => reject(req.error);
   });
 }
@@ -2628,6 +3410,7 @@ async function rekeyOutboxDocuments(oldKey, newKey){
 async function queueProposalOffline(payload, documents){
   const localId = 'local-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   try{
+    payload = { ...payload, clientRef: localId }; // idempotency key: retries can never create a duplicate
     await queueOutboxProposal(payload, localId);
     if(documents && documents.length) await queueOutboxDocuments(localId, documents);
   }catch(e){
@@ -2646,6 +3429,24 @@ async function queueProposalOffline(payload, documents){
   setView('proposals');
 }
 
+// A server answer in the 4xx range (other than "log in again", "timeout" and
+// "slow down") means this specific record will never be accepted as-is, so
+// retrying it forever would block everything queued behind it. Network
+// failures, 5xx, 401, 408 and 429 are transient: keep the record and retry.
+function isPermanentRejection(err){
+  return !!err && typeof err.status === 'number' && err.status >= 400 && err.status < 500 && ![401, 408, 429].includes(err.status);
+}
+
+async function putOutboxRecord(storeName, record){
+  const db = await openOutboxDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 let syncingOutbox = false;
 async function syncOutbox(){
   if(syncingOutbox || !navigator.onLine || !currentUser) return;
@@ -2653,6 +3454,7 @@ async function syncOutbox(){
   try{
     const pending = await getOutboxProposals();
     for(const item of pending){
+      if(item.failed) continue; // waits for the officer: Retry or Discard in Sync issues
       try{
         const saved = await apiPost('/proposals', item.payload);
         const idx = proposals.findIndex(p => p.id === item.localId);
@@ -2662,40 +3464,93 @@ async function syncOutbox(){
         showToast(`\u2713 Synced queued proposal "${escapeHtml(saved.title)}"`);
         if(view === 'proposals' || view === 'dashboard') render();
       }catch(error){
-        // Still failing (offline again mid-sync, or the server rejected
-        // it) - leave it queued and stop; we'll retry the whole batch
-        // next time syncOutbox() runs.
-        break;
+        if(isPermanentRejection(error)){
+          // Park this one and keep going so it can't block the rest.
+          try{ await putOutboxRecord(OUTBOX_STORE, { ...item, failed: { message: String(error.error || 'Rejected by the server'), status: error.status, at: new Date().toISOString() } }); }catch(e){ /* keep going */ }
+          continue;
+        }
+        if(error && error.status === 401) showToast('\u26A0 ' + t('sync.loginAgain'));
+        break; // transient: retry the whole batch next time
       }
     }
     await syncOutboxDocuments();
   } finally {
     syncingOutbox = false;
     updatePendingSyncBadge();
+    if(view === 'sync') render();
   }
 }
 
 // Uploads every queued document batch whose proposal is now known to the
 // server (i.e. not still waiting on its own proposal to sync first - see
-// rekeyOutboxDocuments). Stops on the first failure so a genuine
-// mid-sync disconnect doesn't burn through retries; the next sync pass
-// picks up where this one left off.
+// rekeyOutboxDocuments). Transient failures stop the pass; a permanent
+// rejection (file too big, proposal gone, role not allowed) is parked.
 async function syncOutboxDocuments(){
   let records;
   try{ records = await getAllOutboxDocuments(); }catch(e){ return; }
   for(const rec of records){
     if(!navigator.onLine) break;
+    if(rec.failed) continue;
     if(String(rec.proposalKey).startsWith('local-')) continue; // its own proposal hasn't synced yet
     try{
       const files = recordsToFiles(rec.files);
-      await apiUpload(`/proposals/${rec.proposalKey}/documents`, files);
+      await apiUpload(`/proposals/${rec.proposalKey}/documents`, files, rec.clientRef); // records queued before this feature have no ref: sent without one, as before
       await removeOutboxDocumentRecord(rec.id);
       showToast(`\u2713 Synced ${rec.files.length} queued document(s)`);
       if(view === 'detail' && window._selectedId === rec.proposalKey) loadDocuments(rec.proposalKey);
     }catch(error){
+      if(isPermanentRejection(error)){
+        try{ await putOutboxRecord(DOCS_STORE, { ...rec, failed: { message: String(error.error || 'Rejected by the server'), status: error.status, at: new Date().toISOString() } }); }catch(e){ /* keep going */ }
+        continue;
+      }
       break;
     }
   }
+}
+
+// ---- Sync issues: records the server refused. Nothing is dropped
+// silently; the officer decides to retry (after fixing the cause) or discard.
+async function viewSyncHtml(){
+  const [props, docs] = await Promise.all([getOutboxProposals(), getAllOutboxDocuments()]);
+  const failedP = props.filter(x => x.failed), failedD = docs.filter(x => x.failed);
+  const waiting = props.length - failedP.length + docs.length - failedD.length;
+  const row = (title, msg, kind, id) => `<div class="ai-row" style="align-items:flex-start;gap:10px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:200px;"><strong>${escapeHtml(title)}</strong><div class="helptext">${escapeHtml(msg)}</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="syncRetry('${kind}', ${JSON.stringify(String(id)).replace(/"/g, '&quot;')})">${t('sync.retry')}</button>
+      <button class="btn btn-ghost btn-sm" onclick="syncDiscard('${kind}', ${JSON.stringify(String(id)).replace(/"/g, '&quot;')})">${t('sync.discard')}</button>
+    </div>`;
+  return `<div class="topbar"><div><h1>${t('sync.title')}</h1><p class="sub">${t('sync.sub')}</p></div></div>
+    <div class="panel">
+      ${waiting ? `<div class="helptext">${t('sync.waiting')}: ${waiting}</div>` : ''}
+      ${(failedP.length + failedD.length) ? '' : `<div class="empty-hint">${t('sync.none')}</div>`}
+      ${failedP.map(x => row(x.payload.title || x.localId, x.failed.message, 'p', x.localId)).join('')}
+      ${failedD.map(x => row(`${x.files.length} ${t('sync.docs')}`, x.failed.message, 'd', x.id)).join('')}
+    </div>`;
+}
+
+async function syncRetry(kind, id){
+  const store = kind === 'p' ? OUTBOX_STORE : DOCS_STORE;
+  const list = kind === 'p' ? await getOutboxProposals() : await getAllOutboxDocuments();
+  const rec = list.find(x => String(kind === 'p' ? x.localId : x.id) === id);
+  if(rec){ const { failed, ...clean } = rec; await putOutboxRecord(store, clean); }
+  await syncOutbox();
+  await updatePendingSyncBadge();
+  if(view === 'sync') render();
+}
+
+async function syncDiscard(kind, id){
+  if(!confirm(t('sync.confirmDiscard'))) return;
+  if(kind === 'p'){
+    await removeOutboxProposal(id);
+    // its queued documents can never be uploaded now
+    const docs = await getAllOutboxDocuments();
+    for(const d of docs) if(d.proposalKey === id) await removeOutboxDocumentRecord(d.id);
+    proposals = proposals.filter(p => p.id !== id);
+  } else {
+    await removeOutboxDocumentRecord(Number(id));
+  }
+  await updatePendingSyncBadge();
+  if(view === 'sync') render();
 }
 
 async function updatePendingSyncBadge(){
@@ -2703,9 +3558,17 @@ async function updatePendingSyncBadge(){
   if(!el) return;
   try{
     const [pendingProposals, pendingDocs] = await Promise.all([getOutboxProposals(), getAllOutboxDocuments()]);
-    const total = pendingProposals.length + pendingDocs.length;
-    el.style.display = total ? '' : 'none';
-    el.textContent = `\u23F3 ${total} pending sync`;
+    const all = [...pendingProposals, ...pendingDocs];
+    const failed = all.filter(x => x.failed).length;
+    const waiting = all.length - failed;
+    el.style.display = all.length ? '' : 'none';
+    el.style.cursor = 'pointer';
+    el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0');
+    el.onclick = () => setView('sync');
+    el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); setView('sync'); } };
+    el.textContent = failed
+      ? `\u26A0 ${failed} ${t('sync.needAttention')}` + (waiting ? ` \u00B7 \u23F3 ${waiting}` : '')
+      : `\u23F3 ${waiting} pending sync`;
   }catch(e){ el.style.display = 'none'; }
 }
 
@@ -2717,6 +3580,25 @@ function updateOfflineBanner(){
 window.addEventListener('online', () => { updateOfflineBanner(); syncOutbox(); });
 window.addEventListener('offline', updateOfflineBanner);
 
+/* Last-resort handlers: a bug or failed request should produce one calm
+   message, not a silent dead button. Throttled so a render loop can't spam. */
+let lastGlobalErrorToast = 0;
+function reportUnexpected(kind, detail){
+  console.error('[BhoomiSetu] ' + kind, detail);
+  const now = Date.now();
+  if(now - lastGlobalErrorToast < 8000) return;
+  lastGlobalErrorToast = now;
+  try{ showToast('\u26A0 ' + t('err.unexpected')); }catch(e){ /* UI not ready */ }
+}
+window.addEventListener('error', e => reportUnexpected('error', e.error || e.message));
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  // Plain API rejections ({error: '...'}) are handled where they happen; only
+  // surface genuine exceptions and network failures here.
+  if(r && typeof r === 'object' && typeof r.error === 'string') return;
+  reportUnexpected('unhandledrejection', r);
+});
+
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* offline support just won't be available */ });
@@ -2726,7 +3608,21 @@ if('serviceWorker' in navigator){
 /* =====================================================================
    EVENTS
 ===================================================================== */
+// Programmatically associate each <label> with the control that follows it
+// inside the same .field, so clicking a label focuses it and screen readers
+// announce it. Idempotent; skips controls that already have a label.
+function wireFieldLabels(root){
+  (root || document).querySelectorAll('.field').forEach(f => {
+    const label = f.querySelector('label');
+    const ctl = f.querySelector('input, select, textarea');
+    if(!label || !ctl || label.hasAttribute('for')) return;
+    if(!ctl.id) return;
+    label.setAttribute('for', ctl.id);
+  });
+}
+
 function attachHandlers(){
+  wireFieldLabels(document.getElementById('main'));
   const fState = document.getElementById('fState');
   const fStage = document.getElementById('fStage');
   if(fState) fState.addEventListener('change', applyFilters);
@@ -2831,7 +3727,24 @@ document.getElementById('notifBellBtn').addEventListener('click', (e)=>{
   const panel = document.getElementById('notifPanel');
   const opening = panel.style.display === 'none';
   panel.style.display = opening ? 'block' : 'none';
+  e.currentTarget.setAttribute('aria-expanded', opening ? 'true' : 'false');
   if(opening) renderNotifList();
+});
+// Keyboard: Enter/Space activates a notification; Escape closes the panel and returns focus to the bell.
+document.getElementById('notifList').addEventListener('keydown', (e)=>{
+  if((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('notif-item')){
+    e.preventDefault(); e.target.click();
+  }
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key !== 'Escape') return;
+  const panel = document.getElementById('notifPanel');
+  if(panel && panel.style.display !== 'none'){
+    panel.style.display = 'none';
+    const bell = document.getElementById('notifBellBtn');
+    bell.setAttribute('aria-expanded', 'false');
+    bell.focus();
+  }
 });
 document.getElementById('notifMarkAllBtn').addEventListener('click', async ()=>{
   try{

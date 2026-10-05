@@ -12,6 +12,9 @@ crashing. See "Running it" below.
 ```
 BhoomiSetu_Backend/
 ├── server.js          ← the backend (HTTP server + SQLite)
+├── ai-service.js      ← Gemini client: proposal auditor + chat assistant
+├── render.yaml        ← example Render Blueprint (unverified, see "Deploying")
+├── .env.example       ← every environment variable, documented
 ├── package.json        ← the one dependency: nodemailer (optional, see below)
 └── public/
     ├── index.html      ← the frontend, talks to the API below
@@ -21,7 +24,7 @@ BhoomiSetu_Backend/
 
 ## Running it
 
-You need **Node.js 22 or newer** (for the built-in `node:sqlite` module).
+You need **Node.js 22.5 or newer** (for the built-in `node:sqlite` module).
 
 ```bash
 cd BhoomiSetu_Backend
@@ -219,12 +222,12 @@ state's data drops in the same way.
 | GET | `/api/proposals` | public | — | List all proposals, each enriched with `days_in_stage`, `at_risk`, `risk_threshold_days` |
 | GET | `/api/proposals/:id` | public | — | Get one proposal |
 | GET | `/api/alerts` | public | — | At-risk proposals only, plus a count |
-| POST | `/api/proposals` | session | `{title, purpose, state, district, area, families, comp, lat, lng}` | Create a proposal (starts at stage 0) |
-| GET | `/api/proposals/:id/documents` | session | — | List a proposal's documents |
-| POST | `/api/proposals/:id/documents` | session | `multipart/form-data` field `documents` | Upload PDF/PNG/JPG, up to 10MB each |
-| GET | `/api/documents/:id/download` | session | — | Download a document |
+| POST | `/api/proposals` | session | `{title, purpose, state, district, area, families, comp, lat, lng, parcelId?, surveyNumber?, tehsil?, clientRef?}` | Create a proposal (starts at stage 0). `purpose` must be one of the six known categories. The server sets `data_source='officer'`. `clientRef` (8-80 chars) is an idempotency key: replaying it returns the existing proposal (`200`) instead of creating a duplicate |
+| POST | `/api/proposals/:id/documents` | District only | `multipart/form-data` field `documents` | Upload PDF/PNG/JPG, up to 10MB each |
 | POST | `/api/proposals/:id/advance` | session, `district` role | — | Move to next stage (403 if not district, 400 if already at Possession) |
-| GET | `/api/audit` | session | — | Full audit history |
+| GET | `/api/audit` | officers (not citizens) | — | Full audit history |
+| GET | `/api/proposals/:id/documents`, `/api/documents/:id/download` | District / Ministry | — | List / download uploaded documents (citizens and the import admin get `403`) |
+| GET | `/api/proposals/:id/objections` | session | — | Objections. Name and contact are returned only to District / Ministry; other roles get `"Resident (name withheld)"` and an empty contact |
 | GET | `/api/notifications` | session | — | Current user's notifications (own + role-broadcast). `?unread=1` for unread only |
 | POST | `/api/notifications/:id/read` | session | — | Mark one notification read |
 | POST | `/api/notifications/read-all` | session | — | Mark all visible notifications read |
@@ -237,10 +240,98 @@ state's data drops in the same way.
 | GET | `/api/precedents` | session | — | Search the precedent library; `?search=` filters |
 | POST | `/api/precedents` | District/Ministry | `{title, tags, situation, resolution}` | Add a precedent |
 | GET | `/api/proposals/:id/precedents` | session | — | Related precedents (tag/keyword match) |
-| POST | `/api/reset` | session | — | Wipe and re-seed demo data |
+| GET | `/api/proposals/:id/similar` | District/Ministry | — | Rule-based duplicate / nearby proposal detection (within 5 km, or same district + similar title) |
+| GET | `/api/proposals/:id/ai-assessments` | District/Ministry | — | AI assessment history (summary rows) plus `configured` flag |
+| POST | `/api/proposals/:id/ai-assessment` | District only | — | Run a new AI assessment. `201` on success; `503` if AI isn't configured, `502` if the provider failed (the failure is still stored as an auditable `failed` row); `409` if one is already running for that proposal |
+| GET | `/api/ai-assessments/:id` | District/Ministry | — | One assessment with its findings, completeness checks, and analysis sections |
+| PATCH | `/api/ai-findings/:id` | District only | `{action: accept\|dismiss\|resolve\|reopen, comment}` | Officer review of one finding. `dismiss` requires a comment. Logged to the audit trail |
+| POST | `/api/proposals/:id/assistant` | District/Ministry | `{question, history?}` | BhoomiSetu Assistant: answers from this proposal's stored data only. Max 800-char question, 20 questions / 10 min / user (`429`), `503` not configured, `502` provider failure |
+| GET | `/api/ai/overview` | District/Ministry | — | Dashboard roll-up: how many proposals still have open/accepted CRITICAL or HIGH findings in their latest completed assessment |
+| POST | `/api/admin/import` | admin only | `{format: csv\|geojson, content, sourceNote?, dryRun?}` | Government data import. **`dryRun` defaults to true** (preview); a write needs `dryRun:false`. See "Government data import" |
+| GET | `/api/config` | public | — | Non-sensitive flags for the UI (`demoResetEnabled`, `aiConfigured`, `production`) |
+| GET | `/api/health` | public | — | Liveness probe (checks the database); used as the Render health check |
+| POST | `/api/reset` | District or admin | — | Wipe and re-seed demo data. **Disabled (403) when `NODE_ENV=production`** unless `ALLOW_DEMO_RESET=true` |
 
 All responses are JSON. Validation errors return `400` with an
 `{"error": "..."}` body; the frontend surfaces these as toast messages.
+
+## AI Proposal Auditor (Gemini, advisory only)
+
+District and Ministry officers see an **AI Proposal Intelligence** panel on each proposal's detail page. A District Officer can run an assessment; Gemini checks the proposal data, its current uploaded documents (PDF/PNG/JPG, sent natively, up to 6 files / ~18 MB per run), the filed objections, and rule-based similar-proposal candidates, and returns structured findings.
+
+**Principles (enforced in code, not just the prompt)**
+- Advisory only. The AI never approves, rejects, advances a stage, or changes compliance data. Every finding is reviewed by an officer (Accept / Mark resolved / Dismiss / Reopen); dismissing requires a written reason. Each review action is written to the audit log.
+- The model's JSON is validated server-side (`validateAssessmentShape` in `ai-service.js`) before anything is stored or shown; malformed output fails closed.
+- AI failure never blocks the workflow. A timeout, rate limit, bad response, or missing key produces a clear message and a stored `failed` row, and everything else keeps working.
+- Privacy: only an allowlist of proposal fields and objection *message text* is sent. Passwords, session tokens, and objector contact details are never sent. Citizens cannot see AI output.
+- One run per proposal at a time (second request gets `409`), to avoid duplicate rows and wasted quota.
+- AI-generated text is displayed in English even when the UI language is Hindi or Punjabi; the surrounding UI labels are translated.
+
+**Setup**
+```
+AI_PROVIDER=gemini
+GEMINI_API_KEY=...        # from Google AI Studio; never commit it
+GEMINI_MODEL=gemini-1.5-flash   # any model your key can use
+AI_TIMEOUT_MS=30000
+```
+Without a key the panel stays visible and the Run button is disabled with an explanation. See `.env.example`.
+
+**Verification status.** The endpoints, validation, review flow, audit logging, and UI were tested against a mocked Gemini response (including 429, invalid JSON, invalid enum, and slow-response/concurrency cases). A real Gemini call has not been run from the development sandbox (no internet), so do one live assessment with your own key before demoing.
+
+## BhoomiSetu Assistant (chat)
+
+A chat panel on each proposal page (District and Ministry users). It answers questions about **that one proposal** using only data loaded from the database: the proposal's fields, objections (message text only), similar-proposal candidates, the latest completed AI assessment with the officer's review status, and the *names* of uploaded documents (not their contents). The system prompt tells the model to say so when the answer isn't in the data, to treat everything in the context as data rather than instructions, and never to approve, reject, or decide anything. Conversation history lives in the browser tab only. Every question is audit-logged. Replies are rendered as plain text. It needs the same `GEMINI_API_KEY` as the auditor; without one the endpoint returns `503`.
+
+## Land records and data source labels
+
+Proposals carry optional `parcel_id`, `survey_number` and `tehsil`, and a `data_source`:
+
+| `data_source` | Meaning |
+|---|---|
+| `demo` | Seeded illustrative data (all pre-existing rows) |
+| `officer` | Typed in by a District Officer in this app. **Not verified against any land-records system** |
+| `govt_import` | Loaded through the admin import from a dataset an administrator supplied |
+
+The detail page shows the label and an explanation, and a banner on the Dashboard and Map warns whenever demo records are loaded. This prototype does **not** integrate with Bhulekh, state land-record portals or any cadastral service; parcel IDs and coordinates are only as accurate as what was entered or imported.
+
+## Government data import (admin)
+
+Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (12+ characters) in the environment. On first start an `admin` account is created (there is **no** default admin; an existing account with that username is never modified). The admin sees a **Data Import** screen: choose a CSV or GeoJSON file, add a source note, **Preview** (nothing is written), then **Import valid rows**.
+
+- CSV columns: `title, purpose, state, district, area, lat, lng` required; `families, comp, parcel_id, survey_number, tehsil, acquisition_type` optional. GeoJSON: Point features, or Polygon/MultiPolygon (the position becomes the mean of the outer ring's vertices and is flagged as approximate); the same field names go in `properties`.
+- Each row is validated like a normally created proposal (purpose whitelist, coordinate ranges, lengths). Invalid rows are listed with the reason and skipped, never silently corrected.
+- Existing proposals are never overwritten: a row whose `parcel_id` already exists in the same state and district, or repeats inside the file, is skipped as a duplicate.
+- Limits: 2,000 rows and about 900 KB per import. Valid rows are inserted in one transaction and the import is written to the audit log.
+
+## Offline capture and sync
+
+New proposals and document uploads made offline are queued in IndexedDB and synced when the connection returns. Each queued proposal carries an idempotency key, so a request whose response was lost can't create a duplicate. A record the server permanently rejects (a 4xx other than 401/408/429) is **parked** under **Sync issues** (click the sync badge) with the server's reason and Retry / Discard buttons, so one bad record can't block the ones behind it. Network errors, 5xx, 401 (session expired: log in again) and 429 are treated as transient and retried. Queued document uploads carry an `X-Client-Ref` idempotency header too, so a lost response can't create a duplicate version. The queue lives in the browser, so each record is tagged with the user who created it and is only shown to, and synced under the session of, that same user (on a shared device, the next person to log in never sees or sends someone else's queued work; it resumes when the owner logs back in).
+
+## Deploying (Render)
+
+`render.yaml` is an example Blueprint. It was written without access to Render and has **not been deployed or validated**, so check it against Render's current docs.
+
+1. **Persistent storage is mandatory.** The database (`bhoomisetu.db`) and `uploads/` are plain files. On Render's default filesystem they are erased on every deploy and restart. Attach a Disk (paid instance types only), mount it, and set `DATA_DIR` to the mount path (e.g. `/var/data`). With `NODE_ENV=production` and no `DATA_DIR`, the server logs a warning at startup. SQLite is single-writer, so run exactly one instance.
+2. Set `NODE_ENV=production` (Secure cookies; demo reset disabled), `APP_BASE_URL` to the public https URL, and a Node version of 22.5 or newer.
+3. `TRUST_PROXY_HOPS` is the number of proxies in front of the app (default 1 in production, 0 locally). The login rate limiter keys on the client IP counted from the right of `X-Forwarded-For`, so a forged header can't dodge it. If the hop count is too low, many users share one limit bucket; too high, and an attacker can pick their own. Confirm it against your actual setup after deploying.
+4. Health check path: `/api/health`. The server handles `SIGTERM` by finishing in-flight requests and closing the database.
+5. Change the seeded demo passwords (or remove the demo accounts) before any real use, and set `GEMINI_MODEL` to a model your key can currently use.
+
+## Configuration reference
+
+| Variable | Purpose |
+|---|---|
+| `PORT`, `NODE_ENV`, `APP_BASE_URL` | Core server settings |
+| `DATA_DIR` | Folder for the database and uploads (persistent disk) |
+| `TRUST_PROXY_HOPS` | Proxies in front of the app (rate-limit IP detection) |
+| `ALLOW_DEMO_RESET` | `true`/`false`; default on locally, off in production |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_PROVIDER`, `AI_TIMEOUT_MS` | AI auditor and assistant |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Creates the import admin on first start |
+| `GOOGLE_*`, `SMTP_*` | Optional Google sign-in and verification email |
+
+## Security hardening
+
+All responses carry CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy`; `/api/*` responses are `Cache-Control: no-store`; cookies get the `Secure` flag when `NODE_ENV=production`. Uploaded files are checked against their magic bytes, not just the declared MIME type. Known limitation: the CSP still needs `'unsafe-inline'` for scripts because the frontend is a single inline script. Every database-sourced string the frontend renders (titles, states, districts, purposes, objections, AI output, chat replies, import errors) is HTML-escaped; the activity log and the AI endpoints are officer-only, and `/api/reset` needs a District Officer or admin. Unexpected server errors return a generic message plus a short error id (details go to the server log only). Static files are served with ETag revalidation, gzip, and HTTP Range support (needed for the hero video on iOS Safari).
 
 ## Fixed in this pass
 

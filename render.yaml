@@ -1,0 +1,33 @@
+# Render Blueprint for BhoomiSetu. NOT deployed or verified from the build
+# sandbox (no internet) - review every value before using it.
+services:
+  - type: web
+    name: bhoomisetu
+    runtime: node
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    # A persistent disk requires a paid instance type. On the free plan the
+    # filesystem is erased on each deploy/restart, so all data is lost.
+    plan: starter
+    disk:
+      name: bhoomisetu-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: DATA_DIR
+        value: /var/data
+      - key: APP_BASE_URL
+        sync: false          # set to your https://<service>.onrender.com URL
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false          # a model your key can use today
+      - key: ADMIN_USERNAME
+        sync: false          # optional: enables the government-data import
+      - key: ADMIN_PASSWORD
+        sync: false          # optional, 12+ characters

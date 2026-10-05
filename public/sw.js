@@ -1,7 +1,7 @@
 // BhoomiSetu service worker
 // Bump CACHE_VERSION whenever the app shell files change, so returning
 // users pick up the new version instead of a stale cached copy.
-const CACHE_VERSION = 'bhoomisetu-v4';
+const CACHE_VERSION = 'bhoomisetu-v7';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

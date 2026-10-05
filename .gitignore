@@ -1,12 +1,22 @@
-node_modules/
+# Secrets - never commit
 .env
 .env.*
 !.env.example
 
-bhoomisetu.db
+# Local database and user-uploaded files
 *.db
-*.db-shm
+*.db-journal
 *.db-wal
-
+*.db-shm
 uploads/*
 !uploads/.gitkeep
+
+# Dependencies
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
