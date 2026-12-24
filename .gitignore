@@ -8,8 +8,8 @@
 *.db-journal
 *.db-wal
 *.db-shm
-uploads/*
-!uploads/.gitkeep
+backend/uploads/*
+!backend/uploads/.gitkeep
 
 # Dependencies
 node_modules/
@@ -20,3 +20,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+data/
+
+# Local backup files
+*.bak

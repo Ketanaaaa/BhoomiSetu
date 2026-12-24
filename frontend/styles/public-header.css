@@ -1,0 +1,28 @@
+/* Public header (util bar + main nav) */
+
+  /* ---------- Public header (util-bar + main nav) shown on login/register/public-mode ---------- */
+  .util-bar{
+    height:32px; background:#0F2A1F; color:#B9D2C4; font-size:11.5px;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 24px;
+  }
+  .util-bar-gov{ letter-spacing:.2px; }
+  .lang-switcher-top{
+    background:transparent; border:1px solid rgba(255,255,255,.25); color:#EAF3EC;
+    font-size:11px; padding:3px 8px; border-radius:5px;
+  }
+  .lang-switcher-top option{ color:#111; }
+  .main-header{
+    height:60px; background:var(--white); border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; padding:0 24px;
+    position:sticky; top:0; z-index:999; box-shadow:var(--shadow);
+  }
+  .main-header-brand{
+    font-family:Georgia,Cambria,serif; font-weight:700; font-size:19px; color:var(--green);
+  }
+  .main-header-nav{ display:flex; gap:24px; }
+  .header-nav-link{
+    background:none; border:none; font:inherit; font-size:13px; font-weight:600;
+    color:var(--muted); cursor:pointer; padding:0;
+  }
+  .header-nav-link:hover{ color:var(--green-l); }

@@ -1,0 +1,17 @@
+/* Sidebar navigation */
+
+  /* ---------- Sidebar ---------- */
+  #sidebar{
+    width:246px; flex:0 0 246px; background:var(--green); color:var(--white);
+    display:flex; flex-direction:column; padding:22px 16px; position:fixed; top:0; left:0; bottom:0;
+    z-index:50;
+  }
+  .brand{ padding:4px 6px 20px; border-bottom:1px solid rgba(255,255,255,.14); margin-bottom:18px;}
+  .brand-name{ font-family:Georgia,Cambria,serif; font-size:24px; font-weight:700; letter-spacing:.2px;}
+  .brand-tag{ font-size:11.5px; color:#B7CFC1; margin-top:4px; line-height:1.4;}
+  nav.mainnav{ display:flex; flex-direction:column; gap:3px; }
+  .lang-switcher{
+    width:100%; margin-bottom:14px; padding:8px 10px; border-radius:7px; border:1px solid rgba(255,255,255,.2);
+    background:rgba(255,255,255,.07); color:#D9E9DF; font-family:inherit; font-size:12.5px; cursor:pointer;
+  }
+  .lang-switcher option{ color:#111; }

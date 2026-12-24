@@ -1,0 +1,16 @@
+/* Risk / alert banners and public view */
+
+  /* Risk / alerts (rule-based "at risk" flagging) */
+  .kpi-card.risk{ background:var(--risk); }
+  .kpi-card.risk .kpi-value{ color:#8A3A1E; }
+  .alert-banner{ background:var(--risk); border:1px solid #E8B9A6; border-radius:var(--radius); padding:14px 18px; margin-bottom:18px; }
+  .alert-banner-head{ font-weight:700; font-size:13.5px; color:#8A3A1E; margin-bottom:10px; }
+  .alert-banner-list{ display:flex; gap:8px; flex-wrap:wrap; }
+  .alert-chip{ background:#fff; border:1px solid #E8B9A6; border-radius:20px; padding:6px 13px; font-size:12px; cursor:pointer; color:#8A3A1E; }
+  .alert-chip:hover{ background:#FCEFE9; }
+  .alert-chip.more{ cursor:default; opacity:.75; }
+  .risk-badge{ background:var(--risk); color:#8A3A1E; margin-left:6px; }
+  .risk-note{ background:var(--risk); color:#8A3A1E; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:12.5px; line-height:1.5; }
+
+  /* Public / citizen read-only view */
+  .public-banner{ background:var(--gold); color:#4A3406; text-align:center; font-size:12.5px; font-weight:600; padding:8px 12px; }

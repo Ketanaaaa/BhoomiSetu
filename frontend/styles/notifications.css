@@ -1,0 +1,46 @@
+/* Notifications panel */
+
+  /* ---------- Notifications ---------- */
+  .notif-bell{
+    position:relative; background:rgba(255,255,255,.08); border:none; color:#D9E9DF;
+    width:100%; text-align:left; padding:9px 12px; border-radius:8px; font-family:inherit;
+    font-size:13.5px; cursor:pointer; display:flex; align-items:center; gap:9px; margin-bottom:14px;
+  }
+  .notif-bell:hover{ background:rgba(255,255,255,.14); }
+  .notif-bell .ic{ width:17px; height:17px; flex:0 0 17px; }
+  .notif-badge{
+    background:var(--terra); color:#fff; font-size:10.5px; font-weight:700; border-radius:999px;
+    padding:1px 6px; margin-left:auto; line-height:1.5;
+  }
+  .notif-panel{
+    position:fixed; top:70px; left:16px; width:310px; max-height:min(70vh, 520px); overflow-y:auto;
+    background:var(--white); color:var(--ink); border-radius:var(--radius); box-shadow:var(--shadow);
+    z-index:300; border:1px solid var(--line);
+  }
+  .notif-panel-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; }
+  .notif-markall{ background:none; border:none; color:var(--green-l); font-size:11.5px; font-weight:600; cursor:pointer; padding:0; }
+  .notif-markall:hover{ text-decoration:underline; }
+  .ai-block{ margin-bottom:18px; }
+  .ai-label{ font-size:12px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; color:var(--green-l); margin-bottom:8px; }
+  .ai-cat{ font-size:12px; font-weight:700; color:var(--muted); margin:14px 0 6px; }
+  .ai-row{ display:flex; justify-content:space-between; gap:12px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .ai-meta{ font-size:11.5px; color:var(--muted); }
+  .ai-row a{ color:var(--green-l); font-weight:600; text-decoration:none; }
+  .ai-row a:hover{ text-decoration:underline; }
+  .ai-text{ font-size:13px; color:var(--ink); line-height:1.55; margin-top:6px; }
+  .ai-finding{ background:var(--green-pale); border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+  .demo-banner{ background:#FFF4DB; color:#7A4B00; border:1px solid #F0D9A0; border-radius:8px; padding:9px 14px; font-size:12.5px; margin-bottom:14px; }
+  .chat-log .hint{ font-size:12.5px; color:var(--muted); margin:0; }
+  .chat-log{ max-height:320px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin:10px 0; padding:2px; }
+  .chat-msg{ max-width:88%; padding:9px 12px; border-radius:10px; font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .chat-msg.user{ align-self:flex-end; background:var(--green); color:#fff; }
+  .chat-msg.bot{ align-self:flex-start; background:var(--green-pale); color:var(--ink); }
+  .chat-msg.err{ align-self:flex-start; background:var(--risk); color:#8A3A1E; }
+  .chat-form{ display:flex; gap:8px; }
+  .chat-form input{ flex:1; min-width:0; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:13px; font-family:inherit; }
+  .ai-comment{ margin-top:8px; padding:8px 10px; background:var(--white); border-radius:6px; font-size:12.5px; border:1px dashed var(--line); }
+  .notif-item{ padding:11px 14px; border-bottom:1px solid var(--line); font-size:12.5px; line-height:1.45; cursor:pointer; }
+  .notif-item:last-child{ border-bottom:none; }
+  .notif-item.unread{ background:var(--green-pale); }
+  .notif-item .notif-time{ display:block; color:var(--muted); font-size:10.5px; margin-top:4px; }
+  .notif-empty{ padding:26px 14px; text-align:center; color:var(--muted); font-size:12.5px; }

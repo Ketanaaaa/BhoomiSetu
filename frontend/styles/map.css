@@ -1,0 +1,19 @@
+/* Map view */
+
+  /* Map view (custom, dependency-free) */
+  #mapWrap{ position:relative; }
+  .geomap{
+    position:relative; height:560px; border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow);
+    background:
+      linear-gradient(#EAF1EC 1px, transparent 1px) 0 0/100% 12.5%,
+      linear-gradient(90deg, #EAF1EC 1px, transparent 1px) 0 0/8.333% 100%,
+      #F4F8F5;
+    border:1px solid var(--line);
+  }
+  .geomap.small{ height:250px; }
+  .legend{ position:absolute; bottom:14px; left:14px; background:rgba(255,255,255,.96); border-radius:8px; padding:10px 13px; font-size:11.5px; box-shadow:var(--shadow); z-index:400;}
+  .legend-row{ display:flex; align-items:center; gap:7px; margin:3px 0; }
+  .legend-dot{ width:9px; height:9px; border-radius:50%;}
+  .map-detail-card{ position:absolute; top:14px; right:14px; width:280px; background:var(--white); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.18); padding:16px; z-index:401; display:none;}
+  .map-detail-card.show{ display:block; }
+  .map-detail-card .close{ position:absolute; top:8px; right:10px; cursor:pointer; color:var(--muted); font-size:16px; background:none;border:none;}

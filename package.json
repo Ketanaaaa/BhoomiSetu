@@ -1,16 +1,20 @@
 {
-  "name": "bhoomisetu-backend",
-  "version": "1.0.0",
+  "name": "bhoomisetu",
+  "version": "1.2.0",
   "private": true,
-  "description": "Node.js + SQLite backend for the BhoomiSetu land-acquisition prototype",
-  "main": "server.js",
+  "description": "BhoomiSetu land-acquisition platform: modular Node.js + SQLite backend and a no-build frontend",
+  "main": "backend/server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node --env-file-if-exists=.env backend/server.js",
+    "test": "node --test"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.12.0"
   },
   "dependencies": {
-    "nodemailer": "^6.9.0"
+    "nodemailer": "11.1.0"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0"
   }
 }

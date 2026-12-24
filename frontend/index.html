@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BhoomiSetu — National Land Acquisition & Management Platform</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1B4332">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+
+<!-- Real GIS mapping: Leaflet.js + OpenStreetMap tiles (matches the architecture
+     described in the project pitch deck). Requires internet access to fetch
+     map tiles; the map container keeps a plain background as a graceful
+     fallback if tiles can't load. -->
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script src="/vendor/leaflet/leaflet.js"></script>
+
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/styles/sidebar.css">
+<link rel="stylesheet" href="/styles/public-header.css">
+<link rel="stylesheet" href="/styles/hero.css">
+<link rel="stylesheet" href="/styles/layout.css">
+<link rel="stylesheet" href="/styles/dashboard.css">
+<link rel="stylesheet" href="/styles/map.css">
+<link rel="stylesheet" href="/styles/risk-alerts.css">
+<link rel="stylesheet" href="/styles/tables.css">
+<link rel="stylesheet" href="/styles/forms.css">
+<link rel="stylesheet" href="/styles/timeline.css">
+<link rel="stylesheet" href="/styles/notifications.css">
+<link rel="stylesheet" href="/styles/offline.css">
+<link rel="stylesheet" href="/styles/print.css">
+</head>
+<body>
+<a class="skip-link" href="#main" onclick="var m=document.getElementById('main');if(m){setTimeout(function(){m.focus();},0);}" data-ui="Skip to main content">Skip to main content</a>
+
+<div id="publicHeader">
+<div class="util-bar">
+  <span class="util-bar-gov" data-i18n="hero.govLine">Student project &middot; Demonstration platform</span>
+  <select id="langSwitcherTop" class="lang-switcher-top" onchange="setLang(this.value)">
+    <option value="en">English</option>
+    <option value="hi">हिन्दी</option>
+    <option value="pa">ਪੰਜਾਬੀ</option>
+  </select>
+</div>
+<header class="main-header">
+  <div class="main-header-brand" data-ui="BhoomiSetu">BhoomiSetu</div>
+  <nav class="main-header-nav" aria-label="Public navigation" data-ui-aria="Public navigation">
+    <button type="button" id="navPublicMap" class="header-nav-link" data-i18n="nav.map">National Map</button>
+    <button type="button" id="navCalculator" class="header-nav-link" data-i18n="nav.calculator">Compensation Calculator</button>
+  </nav>
+</header>
+</div>
+
+<div id="offlineBanner" class="offline-banner" style="display:none;">
+  <span data-i18n="ui.offline">You are offline.</span>
+</div>
+
+<section id="loginScreen" class="hero" style="display:none;">
+  <video class="hero-video" autoplay muted loop playsinline aria-hidden="true" tabindex="-1">
+    <source src="/videos/hero-bg.mp4" type="video/mp4">
+  </video>
+  <div class="hero-overlay"></div>
+  <div class="hero-content">
+    <div class="hero-text">
+      <h1 data-i18n="hero.headline">Track every land acquisition, stage by stage.</h1>
+      <p data-i18n="hero.subtitle">A prototype case-tracking workflow inspired by the LARR Act, 2013 — from proposal submission to possession.</p>
+    </div>
+    <div class="hero-card">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-name" data-ui="BhoomiSetu">BhoomiSetu</div>
+      <div class="brand-tag" data-i18n="brand.tagline">National Land Acquisition &amp; Management Platform</div>
+    </div>
+    <a href="/api/auth/google?intent=login" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.95 10.69A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.16.28-1.69V4.98H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.02l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.98l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
+      <span data-i18n="login.continueWithGoogle">Continue with Google</span>
+    </a>
+    <div class="auth-divider"><span data-i18n="login.or">or</span></div>
+    <form id="loginForm">
+      <label for="loginUser" data-i18n="login.username">Username</label>
+      <input type="text" id="loginUser" autocomplete="username" required>
+      <label for="loginPass" data-i18n="login.password">Password</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required>
+      <button type="submit" class="nav-cta" data-i18n="login.signIn">Sign in</button>
+      <div id="loginError" class="login-error"></div>
+      <div id="loginSuccess" class="login-success"></div>
+      <button type="button" id="resendVerificationBtn" class="auth-switch" style="display:none;" data-i18n="login.restartRegistration">Complete registration</button>
+    </form>
+    <button type="button" id="showRegisterBtn" class="auth-switch" data-i18n="login.createAccount">Create an account</button>
+    <button type="button" id="publicViewBtn" class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:12px;" data-i18n="login.publicView">
+      View public transparency dashboard (no login required)
+    </button>
+  </div>
+    </div>
+  </div>
+</section>
+
+<section id="registerScreen" class="hero" style="display:none;">
+  <video class="hero-video" autoplay muted loop playsinline aria-hidden="true" tabindex="-1">
+    <source src="/videos/hero-bg.mp4" type="video/mp4">
+  </video>
+  <div class="hero-overlay"></div>
+  <div class="hero-content">
+    <div class="hero-text">
+      <h1 data-i18n="hero.headline">Track every land acquisition, stage by stage.</h1>
+      <p data-i18n="hero.subtitle">A prototype case-tracking workflow inspired by the LARR Act, 2013 — from proposal submission to possession.</p>
+    </div>
+    <div class="hero-card">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-name" data-ui="BhoomiSetu">BhoomiSetu</div>
+      <div class="brand-tag" data-i18n="login.createTitle">Create your account</div>
+    </div>
+    <a href="/api/auth/google?intent=register" class="btn btn-ghost google-btn" style="width:100%;justify-content:center;margin-bottom:16px;">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.61z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.19l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.95 10.69A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.16.28-1.69V4.98H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.02l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.98l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
+      <span data-i18n="login.continueWithGoogle">Continue with Google</span>
+    </a>
+    <div class="auth-divider"><span data-i18n="login.or">or</span></div>
+    <form id="registerForm">
+      <label for="regName" data-i18n="login.fullName">Full Name</label>
+      <input type="text" id="regName" autocomplete="name" required>
+      <label for="regEmail" data-i18n="login.email">Email</label>
+      <input type="email" id="regEmail" autocomplete="email" required>
+      <label for="regPhone" data-i18n="login.phone">Phone Number</label>
+      <input type="tel" id="regPhone" autocomplete="tel" required>
+      <label for="regUser" data-i18n="login.username">Personal User ID / Username</label>
+      <input type="text" id="regUser" autocomplete="username" required>
+      <label for="regPass" data-i18n="login.password">Password</label>
+      <input type="password" id="regPass" autocomplete="new-password" required>
+      <label for="regConfirmPass" data-i18n="login.confirmPassword">Confirm Password</label>
+      <input type="password" id="regConfirmPass" autocomplete="new-password" required>
+      <button type="submit" class="nav-cta" data-i18n="otp.send">Send verification code</button>
+      <div id="registerError" class="login-error"></div>
+      </form>
+    <form id="otpForm" style="display:none;">
+      <p data-i18n="otp.instructions">Enter the six-digit verification code sent to your email. The code expires in 10 minutes.</p>
+      <label for="otpCode" data-i18n="otp.label">Email verification code</label>
+      <input type="text" id="otpCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <button type="submit" class="nav-cta" data-i18n="otp.verify">Verify and create account</button>
+      <div id="otpStatus" class="login-error" role="status" aria-live="polite"></div>
+      <button type="button" id="otpResendBtn" class="auth-switch" data-i18n="otp.resend">Send another code</button>
+      <button type="button" id="otpRestartBtn" class="auth-switch" data-i18n="otp.restart">Change registration details</button>
+    </form>
+    <button type="button" id="showLoginBtn" class="auth-switch" data-i18n="login.backToLogin">Back to Login</button>
+  </div>
+    </div>
+  </div>
+</section>
+
+<aside id="sidebar">
+  <div class="brand">
+    <div class="brand-name" data-ui="BhoomiSetu">BhoomiSetu</div>
+    <div class="brand-tag" data-i18n="brand.tagline">National Land Acquisition &amp; Management Platform</div>
+  </div>
+  <select id="langSwitcher" class="lang-switcher" onchange="setLang(this.value)">
+    <option value="en">English</option>
+    <option value="hi">हिन्दी (Hindi)</option>
+    <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+  </select>
+  <nav class="mainnav" id="mainnav">
+    <button class="navbtn" data-view="dashboard">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      <span data-i18n="nav.dashboard">Dashboard</span>
+    </button>
+    <button class="navbtn" data-view="map">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4z"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+      <span data-i18n="nav.map">National Map</span>
+    </button>
+    <button class="navbtn" data-view="calculator">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="12" x2="8.01" y2="12"/><line x1="12" y1="12" x2="12.01" y2="12"/><line x1="16" y1="12" x2="16.01" y2="12"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="12" y1="16" x2="12.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
+      <span data-i18n="nav.calculator">Compensation Calculator</span>
+    </button>
+    <button class="navbtn" data-view="proposals">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+      <span data-i18n="nav.proposals">Proposals</span>
+    </button>
+    <button class="navbtn" data-view="audit">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6M9 16h6M9 8h6"/><rect x="4" y="3" width="16" height="18" rx="2"/></svg>
+      <span data-i18n="nav.audit">Audit Log</span>
+    </button>
+    <button class="navbtn" data-view="reports">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
+      <span data-i18n="nav.reports">Reports</span>
+    </button>
+    <button class="navbtn" data-view="precedents">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span data-i18n="nav.precedents">Precedent Library</span>
+    </button>
+    <button class="navbtn" data-view="import" id="navImport" style="display:none;">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+      <span data-i18n="nav.import">Data Import</span>
+    </button>
+    <button class="nav-cta" data-view="new"><span data-i18n="nav.newProposal">+ New Proposal</span></button>
+  </nav>
+  <div class="sidebar-foot">
+    <div style="position:relative;">
+      <button id="notifBellBtn" class="notif-bell" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="notifPanel">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span data-i18n="sidebar.notifications">Notifications</span>
+        <span id="notifBadge" class="notif-badge" style="display:none;">0</span>
+      </button>
+    </div>
+    <div id="pendingSyncBadge" class="pending-sync-badge" style="display:none;"></div>
+    <div class="role-label" id="roleLabel">Signed in as</div>
+    <div id="whoami"></div>
+    <button id="logoutBtn" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;">Log out</button>
+    <div class="ps-tag" data-i18n="brand.prototype">SIH26016 · Student prototype, not a government service</div>
+  </div>
+</aside>
+
+<div id="notifPanel" class="notif-panel" style="display:none;" role="region" aria-label="Notifications" data-ui-aria="Notifications">
+  <div class="notif-panel-head">
+    <strong data-i18n="sidebar.notifications">Notifications</strong>
+    <button id="notifMarkAllBtn" class="notif-markall" type="button" data-i18n="common.markAllRead">Mark all read</button>
+  </div>
+  <div id="notifList"></div>
+</div>
+
+<main id="main" tabindex="-1"></main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script src="/config/constants.js"></script>
+<script src="/i18n/en.js"></script>
+<script src="/i18n/hi.js"></script>
+<script src="/i18n/pa.js"></script>
+<script src="/i18n/extra.js"></script>
+<script src="/i18n/index.js"></script>
+<script src="/hooks/useAppState.js"></script>
+<script src="/services/api.js"></script>
+<script src="/hooks/useAuth.js"></script>
+<script src="/hooks/useNotifications.js"></script>
+<script src="/services/demoData.service.js"></script>
+<script src="/utils/format.js"></script>
+<script src="/components/toast.js"></script>
+<script src="/app/router.js"></script>
+<script src="/pages/dashboard.js"></script>
+<script src="/pages/map.js"></script>
+<script src="/pages/calculator.js"></script>
+<script src="/pages/proposals.js"></script>
+<script src="/utils/html.js"></script>
+<script src="/pages/audit.js"></script>
+<script src="/components/charts.js"></script>
+<script src="/pages/reports.js"></script>
+<script src="/utils/risk.js"></script>
+<script src="/pages/precedents.js"></script>
+<script src="/components/aiPanel.js"></script>
+<script src="/components/assistantChat.js"></script>
+<script src="/components/relatedPrecedents.js"></script>
+<script src="/components/proposalsTable.js"></script>
+<script src="/pages/import.js"></script>
+<script src="/pages/detail.js"></script>
+<script src="/components/objections.js"></script>
+<script src="/components/compliance.js"></script>
+<script src="/components/documents.js"></script>
+<script src="/pages/newProposal.js"></script>
+<script src="/services/outbox.service.js"></script>
+<script src="/components/syncPanel.js"></script>
+<script src="/hooks/useOfflineStatus.js"></script>
+<script src="/utils/errorReporter.js"></script>
+<script src="/app/pwa.js"></script>
+<script src="/app/handlers.js"></script>
+<script src="/app/main.js"></script>
+<script type="module" src="/app/motion.js"></script>
+</body>
+</html>

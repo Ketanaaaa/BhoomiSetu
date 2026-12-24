@@ -257,7 +257,7 @@ function validateAssessmentShape(obj) {
 // documents: [{ original_name, mime_type, data: Buffer }] - already
 // loaded from disk by the caller (server.js), capped at
 // MAX_DOCUMENTS_PER_ASSESSMENT here so one call can't balloon.
-async function runProposalAssessment({ proposal, documents = [], objections = [], similarProposals = [] }) {
+async function runProposalAssessment({ proposal, documents = [], objections = [], similarProposals = [], lang = "en" }) {
   if (!isAIConfigured()) {
     return { ok: false, reason: 'not_configured', message: 'AI assessment is not configured on this server (no GEMINI_API_KEY set).' };
   }
@@ -270,7 +270,8 @@ async function runProposalAssessment({ proposal, documents = [], objections = []
     promptParts.push({ inlineData: { mimeType: doc.mime_type, data: doc.data.toString('base64') } });
   }
 
-  const apiResult = await callGemini(promptParts);
+  const language = lang === 'hi' ? 'Hindi (Devanagari)' : lang === 'pa' ? 'Punjabi (Gurmukhi)' : 'English';
+  const apiResult = await callGemini(promptParts,{system:SYSTEM_INSTRUCTIONS+'\nWrite human-readable summary, title, explanation, evidence, recommendation, item and note fields in '+language+'. Keep all JSON keys and enum values exactly as specified.'});
   if (!apiResult.ok) return apiResult;
 
   const validated = validateAssessmentShape(apiResult.raw);
@@ -321,7 +322,7 @@ function buildAssessmentContext(a) {
 
 // history: [{ role: 'user'|'assistant', text }] - oldest first, client-supplied,
 // so it is trimmed, type-checked and capped here rather than trusted.
-async function runAssistant({ proposal, objections = [], similarProposals = [], latestAssessment = null, documentNames = [], question, history = [] }) {
+async function runAssistant({ proposal, objections = [], similarProposals = [], latestAssessment = null, documentNames = [], question, history = [], lang = "en" }) {
   if (!isAIConfigured()) {
     return { ok: false, reason: 'not_configured', message: 'AI assistant is not configured on this server (no GEMINI_API_KEY set).' };
   }
@@ -353,7 +354,7 @@ async function runAssistant({ proposal, objections = [], similarProposals = [], 
     ? [{ role: 'user', parts: [{ text: contextText + '\n\n' + alternating[0].parts[0].text }] }, ...alternating.slice(1), { role: 'user', parts: [{ text: q }] }]
     : [{ role: 'user', parts: [{ text: contextText + '\n\nQUESTION: ' + q }] }];
 
-  const r = await callGemini(null, { system: ASSISTANT_INSTRUCTIONS, json: false, contents });
+  const r = await callGemini(null, { system: ASSISTANT_INSTRUCTIONS + (lang === "hi" ? "\nAnswer in Hindi (Devanagari)." : lang === "pa" ? "\nAnswer in Punjabi (Gurmukhi)." : ""), json: false, contents });
   if (!r.ok) return r;
   if (!r.text) return { ok: false, reason: 'empty_response', message: 'Gemini returned no content.' };
   return { ok: true, answer: r.text.slice(0, 4000), model: GEMINI_MODEL, provider: AI_PROVIDER };

@@ -1,0 +1,22 @@
+/* Reports and print styles */
+
+  /* ---------- Reports / print ---------- */
+  table.report-table{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.report-table th{ text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); padding:9px 10px; border-bottom:2px solid var(--line); }
+  table.report-table td{ padding:10px 10px; border-bottom:1px solid var(--line); }
+  @media print{
+    #sidebar, .no-print, #toast, .notif-panel, #offlineBanner{ display:none !important; }
+    #main{ margin-left:0 !important; padding:0 !important; }
+    body{ background:#fff; }
+    .panel{ box-shadow:none; border:1px solid var(--line); }
+  }
+
+  @media (max-width: 900px){
+    body{ flex-direction:column; }
+    #sidebar{ position:relative; width:100%; flex:none; height:auto; top:auto; left:auto; bottom:auto; }
+    #main{ margin-left:0; padding:20px; }
+    .kpi-grid{ grid-template-columns:repeat(2,1fr); }
+    .grid-2{ grid-template-columns:1fr; }
+    .form-grid{ grid-template-columns:1fr; }
+    .detail-grid{ grid-template-columns:repeat(2,1fr); }
+  }

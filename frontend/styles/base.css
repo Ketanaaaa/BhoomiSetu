@@ -1,0 +1,29 @@
+/* Design tokens, reset, base typography */
+
+  :root{
+    --green:#1B4332; --green-l:#2D6A4F; --green-pale:#E4EFE9;
+    --terra:#C1662B; --terra-pale:#F7E3D5;
+    --gold:#E3A72E;
+    --ink:#1E2A24; --muted:#56625B;
+    --white:#FFFFFF; --bg:#F6F8F6;
+    --risk:#FBEAE2; --ok:#E7F2EA;
+    --line:#DCE6E0;
+    --shadow: 0 2px 10px rgba(27,67,50,0.08);
+    --radius: 10px;
+  }
+  *{box-sizing:border-box;}
+  :focus-visible{ outline:3px solid #1B6FD1; outline-offset:2px; }
+  .skip-link{ position:absolute; left:8px; top:-48px; background:#fff; color:#1B4332; padding:10px 14px; border-radius:8px; z-index:3000; font-weight:600; box-shadow:0 2px 10px rgba(0,0,0,.25); }
+  .skip-link:focus{ top:8px; }
+  main:focus{ outline:none; }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink);
+    min-height:100vh;
+  }
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:#c7d4cd;border-radius:8px;}
+
+html[lang="hi"] body { font-family:"Noto Sans Devanagari","Nirmala UI","Mangal","Segoe UI",sans-serif; }
